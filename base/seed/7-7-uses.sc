@@ -27,7 +27,6 @@ proc name_hole {
   hole_name new_name hole
 }
 
--- A definition of one line is copied to the place that uses it.
 -- What the code of `meaning` can see right now.
 cells world_now 32
 proc find_world {
@@ -45,8 +44,8 @@ const KEPT_WORLD = KIND
 const KEPT_MEANING = FIRST
 const NO_PLACE = BEGINS_AT      -- 0, which it is for no other tree
 cells next_kept 32 = KEPT_TREES
--- Between two statements nobody uses a kept tree, so all can go. An entry that is
--- not overwritten yet stays good, because its trees are behind it.
+-- Between two statements nobody uses a kept tree, so all can go. Within a statement
+-- nothing that is kept may change, because somebody could be in the middle of it.
 proc make_room {
   cells limit 32 = KEPT_TREES + MOST_KEPT / 2
   cells is
@@ -62,8 +61,11 @@ proc read_line {
   cells at 32
   cells is
   cells fits
+  cells is_kept
   call find_world
   get_meaning at 32 meaning KEPT
+  -- What is behind `next_kept` is from before, and can be overwritten at any time.
+  is_less is_kept at next_kept 32
   field_at at trees 8 TREE_BITS at 0
   load_all row at 160 8
   is_same is row.(KEPT_WORLD * 32) world_now 32
@@ -71,7 +73,11 @@ proc read_line {
   and is is fits
   is_zero fits row.(NO_PLACE * 32) 32
   and is is fits
-  if is { copy tree row.(CONTENT * 32) 32 } else {
+  and is is is_kept
+  if is {
+    copy tree row.(CONTENT * 32) 32
+    copy token_at block_at 32
+  } else {
     copy row_from next_tree 32
     return_to block_at
     call parse_statement
@@ -126,6 +132,7 @@ proc keep_line {
 }
 const USE_BITS = 15
 cells uses USE_BITS             -- by the current definition, so that this ends
+-- A definition of one line is copied to the place that uses it.
 proc copy_line {
   cells over
   step uses 0 USE_BITS over

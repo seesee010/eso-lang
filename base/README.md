@@ -107,7 +107,8 @@ of the design document. This is how base does it:
   `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`
   and `count`.
 - **A definition of one line is copied** to where it is used. So `$a & $b` costs
-  no call. Base reads the line once, and again after a new definition.
+  no call. Base keeps what it has read of the line until there is a new definition,
+  as long as there is room.
 - **A definition with a block becomes code of its own**, once for each combination
   of types. It is made again after a new definition, because that may change what
   it means.

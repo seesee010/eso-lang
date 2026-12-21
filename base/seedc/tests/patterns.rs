@@ -273,6 +273,27 @@ fn definitions_can_be_used_again_and_again() {
     .prints("5\n");
 }
 
+/// When there is no room left, base begins to overwrite what it has kept. That must
+/// not be something it is using.
+#[test]
+fn long_definitions_can_use_each_other() {
+    let ones = " !& 1".repeat(250);
+    let program = format!(
+        "m $x :=> ^ $x{ones}\nn $x :=> ^ $x{ones}\n\
+         e $x :=> ^ 100 + (m $x) + (n $x) + 1000 + $x\n{}",
+        "# !> e 7\n".repeat(4)
+    );
+    run(program).prints("1105\n".repeat(4));
+    // The same line is read again for another type.
+    let program = format!(
+        "w $x :=> ^ $x{}\n<num> :=> [8] {{ w $x :=> ^ $x{} }}\ns $x $y :=> ^ $y\n\
+         e $x :=> ^ s (w $x) (100 + 5) !& 0\n# v <~ <num>\n# !> e 7\n# !> e v\n",
+        " !& 1".repeat(300),
+        " !& $x".repeat(8)
+    );
+    run(program).prints("-1\n-1\n");
+}
+
 #[test]
 fn a_definition_has_its_own_variables() {
     run("f $x :=> { y <~ $x; ^ y }\n# y <~ 1; # !> f 5; # !> y").prints("5\n1\n");
@@ -456,7 +477,15 @@ fn only_what_does_not_fit_is_refused() {
         let lines = (1..=count).map(|n| format!("d{n} $x :=> ^ d{0} (d{0} $x)\n", n - 1));
         "d0 $x :=> ^ $x\n".to_string() + &lines.collect::<String>() + &format!("# !> d{count} 1")
     };
-    run(doubled(8)).prints("1\n");
+    // `d14` alone uses 32767 definitions, which is exactly the limit.
+    run(doubled(14)).prints("1\n");
+    let one_more = doubled(14).replace("# !> d14 1", "# !> d14 (d0 1)");
+    let outcome = run(one_more);
+    assert!(
+        outcome
+            .output
+            .ends_with(b": this needs too much code at once\n")
+    );
     let outcome = run(doubled(22));
     let output = String::from_utf8_lossy(&outcome.output).into_owned();
     assert!(
