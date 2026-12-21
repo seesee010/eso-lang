@@ -12,7 +12,7 @@ macro_rules! tower {
         [$(Source { name: $name, text: include_str!(concat!("../../../seed/", $name)) }),*]
     };
 }
-const TOWER: [Source; 10] = tower! {
+const TOWER: [Source; 11] = tower! {
     "0-bits.sc"
     "1-characters.sc"
     "2-reading.sc"
@@ -23,6 +23,7 @@ const TOWER: [Source; 10] = tower! {
     "7-1-records.sc"
     "7-2-tokens.sc"
     "7-3-patterns.sc"
+    "7-4-trees.sc"
 };
 
 /// Compiles the tower up to the file `last`, with `text` on top of it.
