@@ -5,18 +5,18 @@
 //! The eso core: a bit machine with 16 instructions, layers and locks.
 //!
 //! `README.md` next to this crate is the contract. The machine reads a seed
-//! (`seed`), keeps its cells in `world`, its open files in `input`, and runs
+//! (`seed`), keeps its cells in `world`, its open files in `files`, and runs
 //! in `machine`. Everything that can go wrong is one variant of [`Error`].
 
 mod error;
-mod input;
+mod files;
 mod instruction;
 mod machine;
 mod seed;
 mod world;
 
 pub use error::Error;
-pub use input::open_file;
+pub use files::open_file;
 pub use machine::Machine;
 
 /// Number of cells in the world.

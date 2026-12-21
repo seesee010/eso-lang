@@ -5,7 +5,7 @@
 use std::fs::File;
 use std::io::Write;
 
-use crate::input::Files;
+use crate::files::Files;
 use crate::instruction::{Instruction, Op};
 use crate::seed::Seed;
 use crate::world::World;
