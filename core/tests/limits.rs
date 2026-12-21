@@ -8,7 +8,7 @@
 #[allow(dead_code, reason = "every test file uses another part of it")]
 mod common;
 
-use common::{A, B, C, CELLS, FREE, FileKind, LAST, ONE, Seed, World, ZERO, run, run_text};
+use common::{A, B, C, CELLS, FREE, FileKind, LAST, ONE, Seed, World, ZERO};
 use std::fmt::Write as _;
 
 /// Addresses close to 2^32, where a sum of 32 bits would wrap around to 0.
@@ -16,7 +16,7 @@ const HUGE: [u32; 4] = [u32::MAX, u32::MAX - 3, u32::MAX - 7, u32::MAX - 31];
 
 #[track_caller]
 fn is_outside(seed: &Seed, at: u32) {
-    run(seed).fails(&format!("address outside of the world ({at})"));
+    common::run(seed).fails(&format!("address outside of the world ({at})"));
 }
 
 /// Runs one instruction that must fail with the address `at`.
@@ -37,7 +37,7 @@ fn n_reaches_the_last_cell() {
         .show(LAST)
         .run(format!("n{cell},{LAST},{ONE};n{},{ONE},{LAST};", cell + 1));
     seed.show(cell).show(cell + 1);
-    run(&seed).prints("100");
+    common::run(&seed).prints("100");
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn n_outside_fails() {
 fn j_reaches_the_last_cell_and_fails_outside() {
     let mut seed = Seed::new();
     seed.run(format!("n{LAST},0,0;j{LAST},1;o{B};l1;o{A};"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
     for at in [CELLS, u32::MAX] {
         fails_outside(&format!("l1;j{at},1;"), at);
     }
@@ -68,20 +68,20 @@ fn pointers_fit_into_the_last_32_cells() {
     seed.number(pointer, ONE, 32)
         .run(format!("r{FREE},{pointer};"))
         .show(FREE);
-    run(&seed).prints("1");
+    common::run(&seed).prints("1");
 
     let mut seed = Seed::new();
     seed.number(pointer, FREE, 32)
         .run(format!("w{pointer},{ONE};"))
         .show(FREE);
-    run(&seed).prints("1");
+    common::run(&seed).prints("1");
 
     let mut seed = Seed::new();
     let code = seed.fresh(104);
     seed.store(code, &format!("o{A};"))
         .number(pointer, code, 32)
         .run(format!("a{pointer};"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn r_and_w_reach_the_last_cell() {
         .run(format!("n{FREE},{ONE},{ONE};"))
         .run(format!("w{last},{FREE};"))
         .show(LAST);
-    run(&seed).prints("110");
+    common::run(&seed).prints("110");
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn o_and_q_need_8_cells() {
     let at = CELLS - 8;
     let mut seed = Seed::new();
     seed.number(at, 200, 8).run(format!("o{at};q{at};"));
-    run(&seed).exits(200, [200], "");
+    common::run(&seed).exits(200, [200], "");
 
     for operator in ['o', 'q'] {
         for at in [CELLS - 7, CELLS - 1, CELLS] {
@@ -227,7 +227,7 @@ fn a_needs_104_cells() {
     let at = CELLS - 104;
     let pointer = seed.store(at, &format!("o{A};")).pointer(at);
     seed.run(format!("a{pointer};"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 
     for at in [CELLS - 103, CELLS - 1, CELLS] {
         let mut seed = Seed::new();
@@ -250,9 +250,9 @@ const MOST_CODE: usize = 1_048_576;
 #[test]
 fn a_seed_of_1048576_instructions_is_fine_and_one_more_is_not() {
     let mut seed = "e;".repeat(MOST_CODE);
-    run_text(&seed).prints("");
+    common::run_text(&seed).prints("");
     seed.push_str("e;");
-    run_text(&seed).fails("too much code (1048576)");
+    common::run_text(&seed).fails("too much code (1048576)");
 }
 
 #[test]
@@ -262,16 +262,16 @@ fn a_fills_up_the_code_and_then_fails() {
     seed.run(format!("a{nothing};o{A};a{nothing};o{B};e;"));
     let missing = MOST_CODE - 1 - seed.count();
     seed.run("e;".repeat(missing));
-    run(&seed).prints_and_fails("A", "too much code (1048576)");
+    common::run(&seed).prints_and_fails("A", "too much code (1048576)");
 }
 
 #[test]
 fn labels_go_up_to_65535() {
     let mut seed = Seed::new();
     seed.run(format!("j{ONE},65535;o{B};l65535;o{A};"));
-    run(&seed).prints("A");
-    run_text("l65536;").fails("too many labels (65536)");
-    run_text("l4294967295;").fails("too many labels (4294967295)");
+    common::run(&seed).prints("A");
+    common::run_text("l65536;").fails("too many labels (65536)");
+    common::run_text("l4294967295;").fails("too many labels (4294967295)");
 }
 
 #[test]
@@ -279,11 +279,11 @@ fn appended_labels_go_up_to_65535() {
     let mut seed = Seed::new();
     seed.append(format!("l65535;o{A};e;"))
         .run(format!("j{ONE},65535;"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
     for label in [65536, u32::MAX] {
         let mut seed = Seed::new();
         seed.append(format!("l{label};"));
-        run(&seed).fails(&format!("too many labels ({label})"));
+        common::run(&seed).fails(&format!("too many labels ({label})"));
     }
 }
 
@@ -292,7 +292,7 @@ fn j_past_the_last_label_is_an_unknown_label() {
     for label in [65535, 65536, u32::MAX] {
         let mut seed = Seed::new();
         seed.run(format!("j{ZERO},{label};j{ONE},{label};"));
-        run(&seed).fails(&format!("no such label ({label})"));
+        common::run(&seed).fails(&format!("no such label ({label})"));
     }
 }
 
@@ -301,16 +301,16 @@ fn definitions_go_up_to_65535() {
     let mut seed = Seed::new();
     seed.define(65535, format!("o{A};e;"))
         .run("c65535;x65535;d65535;");
-    run(&seed).prints_and_fails("A", "can not change (65535)");
-    run_text("d65536;").fails("too many definitions (65536)");
-    run_text("d4294967295;").fails("too many definitions (4294967295)");
+    common::run(&seed).prints_and_fails("A", "can not change (65535)");
+    common::run_text("d65536;").fails("too many definitions (65536)");
+    common::run_text("d4294967295;").fails("too many definitions (4294967295)");
 }
 
 #[test]
 fn definitions_past_the_last_one_count_as_unused() {
     for k in [65535, 65536, u32::MAX] {
-        run_text(format!("c{k};")).fails(&format!("is not defined ({k})"));
-        run_text(format!("x{k};")).fails(&format!("nothing to lock ({k})"));
+        common::run_text(format!("c{k};")).fails(&format!("is not defined ({k})"));
+        common::run_text(format!("x{k};")).fails(&format!("nothing to lock ({k})"));
     }
 }
 
@@ -329,19 +329,19 @@ fn chain(count: u32) -> Seed {
 
 #[test]
 fn calls_nest_4096_deep_and_come_back() {
-    run(&chain(4096)).prints("AB");
+    common::run(&chain(4096)).prints("AB");
 }
 
 #[test]
 fn calls_do_not_nest_4097_deep() {
-    run(&chain(4097)).fails("too deep (4096)");
+    common::run(&chain(4097)).fails("too deep (4096)");
 }
 
 #[test]
 fn endless_recursion_fails() {
     let mut seed = Seed::new();
     seed.define(1, "c1;e;").run(format!("o{C};c1;e;"));
-    run(&seed).prints_and_fails("C", "too deep (4096)");
+    common::run(&seed).prints_and_fails("C", "too deep (4096)");
 }
 
 #[test]
@@ -350,7 +350,7 @@ fn calls_one_after_the_other_have_no_limit() {
     seed.define(1, "e;")
         .run("c1;".repeat(5000))
         .run(format!("o{A};e;"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 // Files

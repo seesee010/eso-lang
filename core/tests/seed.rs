@@ -7,7 +7,7 @@
 #[allow(dead_code, reason = "every test file uses another part of it")]
 mod common;
 
-use common::{A, B, Seed, World, run, run_text};
+use common::{A, B, Seed, World};
 
 /// Every instruction with its number of operands.
 const TABLE: [(char, usize); 16] = [
@@ -31,20 +31,20 @@ const TABLE: [(char, usize); 16] = [
 
 #[track_caller]
 fn is_broken_after(seed: impl AsRef<[u8]>, count: usize) {
-    run_text(seed).fails(&format!("seed is broken after instruction ({count})"));
+    common::run_text(seed).fails(&format!("seed is broken after instruction ({count})"));
 }
 
 #[test]
 fn an_empty_seed_is_done_at_once() {
-    run_text("").prints("");
-    run_text("\n\n\n").prints("");
+    common::run_text("").prints("");
+    common::run_text("\n\n\n").prints("");
 }
 
 #[test]
 fn newlines_between_instructions_are_skipped() {
     let mut seed = Seed::new();
     seed.run(format!("\n\no{A};\n\n\no{B};o{A};\n\n"));
-    run(&seed).prints("ABA");
+    common::run(&seed).prints("ABA");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn every_operator_loads_with_its_operands_only() {
             // The e comes first, so a good line is loaded and never executed.
             let line = format!("e;{operator}{};", vec!["1"; count].join(","));
             if count == right {
-                run_text(line).prints("");
+                common::run_text(line).prints("");
             } else {
                 is_broken_after(line, 1);
             }
@@ -73,8 +73,8 @@ fn every_operator_loads_with_its_operands_only() {
 
 #[test]
 fn operands_go_up_to_4294967295() {
-    run_text("e;n4294967295,4294967295,4294967295;").prints("");
-    run_text("c4294967295;").fails("is not defined (4294967295)");
+    common::run_text("e;n4294967295,4294967295,4294967295;").prints("");
+    common::run_text("c4294967295;").fails("is not defined (4294967295)");
     is_broken_after("e;c4294967296;", 1);
     is_broken_after("e;n4294967296,0,0;", 1);
     is_broken_after("e;n0,0,4294967296;", 1);
@@ -145,14 +145,14 @@ fn a_broken_seed_does_not_run_at_all() {
     seed.run(format!("o{A};e;"));
     let count = seed.count();
     seed.run("e");
-    run(&seed).fails(&format!("seed is broken after instruction ({count})"));
+    common::run(&seed).fails(&format!("seed is broken after instruction ({count})"));
 }
 
 #[test]
 fn unknown_operators_load_with_0_to_3_operands() {
     for operator in ["Z", "N", "?", " ", "\r", "\0", "0"] {
         for operands in ["", "1", "1,2", "1,2,3"] {
-            run_text(format!("e;{operator}{operands};")).prints("");
+            common::run_text(format!("e;{operator}{operands};")).prints("");
         }
         is_broken_after(format!("e;{operator}1,2,3,4;"), 1);
     }
@@ -164,33 +164,33 @@ fn unknown_operators_load_with_0_to_3_operands() {
 fn unknown_operators_fail_when_executed() {
     let mut seed = Seed::new();
     seed.run(format!("o{A};Z1,2,3;o{A};"));
-    run(&seed).prints_and_fails("A", "the core does not know this (90)");
-    run_text("N;").fails("the core does not know this (78)");
-    run_text("\0;").fails("the core does not know this (0)");
-    run_text(b"\xff7;").fails("the core does not know this (255)");
+    common::run(&seed).prints_and_fails("A", "the core does not know this (90)");
+    common::run_text("N;").fails("the core does not know this (78)");
+    common::run_text("\0;").fails("the core does not know this (0)");
+    common::run_text(b"\xff7;").fails("the core does not know this (255)");
 }
 
 #[test]
 fn unknown_operators_can_be_appended_and_fail_when_executed() {
     let mut seed = Seed::new();
     seed.append("Z1,2,3;").run(format!("o{A};e;"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 
     let mut seed = Seed::new();
     seed.append("Z1,2,3;").run(format!("o{A};"));
-    run(&seed).prints_and_fails("A", "the core does not know this (90)");
+    common::run(&seed).prints_and_fails("A", "the core does not know this (90)");
 
     // 104 empty cells are the operator 0.
     let mut seed = Seed::new();
     let empty = seed.fresh(104);
     let pointer = seed.pointer(empty);
     seed.run(format!("a{pointer};"));
-    run(&seed).fails("the core does not know this (0)");
+    common::run(&seed).fails("the core does not know this (0)");
 }
 
 #[test]
 fn seed_instructions_have_layer_0_after_boot_too() {
     let mut seed = Seed::after_boot();
     seed.run("n500,0,0;").show(500).run("g2000;z;");
-    run(&seed).prints("1");
+    common::run(&seed).prints("1");
 }

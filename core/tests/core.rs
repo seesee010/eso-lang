@@ -17,9 +17,7 @@
 #[allow(dead_code, reason = "every test file uses another part of it")]
 mod common;
 
-use common::{
-    A, B, BORDER, C, FREE, ONE, Seed, World, ZERO, finish, run, run_text, stderr_and_code,
-};
+use common::{A, B, BORDER, C, FREE, ONE, Seed, World, ZERO};
 use std::process::Stdio;
 
 // n
@@ -31,7 +29,7 @@ fn n_is_nand() {
         let cell = seed.fresh(1);
         seed.run(format!("n{cell},{a},{b};")).show(cell);
     }
-    run(&seed).prints("1110");
+    common::run(&seed).prints("1110");
 }
 
 #[test]
@@ -40,7 +38,7 @@ fn n_overwrites_and_reads_before_it_writes() {
     for _ in 0..3 {
         seed.run(format!("n{FREE},{FREE},{FREE};")).show(FREE);
     }
-    run(&seed).prints("101");
+    common::run(&seed).prints("101");
 }
 
 // j and l
@@ -49,7 +47,7 @@ fn n_overwrites_and_reads_before_it_writes() {
 fn j_jumps_only_if_the_cell_is_set() {
     let mut seed = Seed::new();
     seed.run(format!("j{ZERO},1;o{A};l1;o{B};j{ONE},2;o{C};l2;o{A};"));
-    run(&seed).prints("ABA");
+    common::run(&seed).prints("ABA");
 }
 
 #[test]
@@ -61,14 +59,14 @@ fn j_goes_back_and_ends_a_loop() {
         "l0;o{A};j{second},1;n{second},{first},{first};n{second},{second},{second};\
          n{first},0,0;j{ONE},0;l1;o{B};"
     ));
-    run(&seed).prints("AAAB");
+    common::run(&seed).prints("AAAB");
 }
 
 #[test]
 fn j_to_an_unknown_label_fails_only_when_taken() {
     let mut seed = Seed::new();
     seed.run(format!("j{ZERO},9;o{A};j{ONE},9;o{B};"));
-    run(&seed).prints_and_fails("A", "no such label (9)");
+    common::run(&seed).prints_and_fails("A", "no such label (9)");
 }
 
 #[test]
@@ -76,7 +74,7 @@ fn j_works_between_seed_and_appended_code() {
     let mut seed = Seed::new();
     seed.append(format!("l5;o{A};j{ONE},6;"))
         .run(format!("j{ONE},5;o{C};l6;o{B};e;"));
-    run(&seed).prints("AB");
+    common::run(&seed).prints("AB");
 }
 
 #[test]
@@ -85,12 +83,12 @@ fn j_reaches_a_label_that_was_appended_later() {
     seed.define(1, format!("j{ONE},5;o{C};"))
         .append(format!("l5;o{A};e;"))
         .run("c1;e;");
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 #[test]
 fn l_twice_in_the_seed_fails() {
-    run_text("l7;e;l7;").fails("label already exists (7)");
+    common::run_text("l7;e;l7;").fails("label already exists (7)");
 }
 
 #[test]
@@ -100,14 +98,14 @@ fn l_twice_by_append_fails() {
         .run(format!("o{A};"))
         .append("l7;")
         .run("e;");
-    run(&seed).prints_and_fails("A", "label already exists (7)");
+    common::run(&seed).prints_and_fails("A", "label already exists (7)");
 }
 
 #[test]
 fn l_appended_after_the_same_label_in_the_seed_fails() {
     let mut seed = Seed::new();
     seed.append("l7;").run("e;l7;");
-    run(&seed).fails("label already exists (7)");
+    common::run(&seed).fails("label already exists (7)");
 }
 
 // r and w
@@ -119,7 +117,7 @@ fn r_reads_through_a_pointer() {
         let pointer = seed.pointer(source);
         seed.run(format!("r{FREE},{pointer};")).show(FREE);
     }
-    run(&seed).prints("10");
+    common::run(&seed).prints("10");
 }
 
 #[test]
@@ -129,7 +127,7 @@ fn w_writes_through_a_pointer() {
     for source in [ONE, ZERO] {
         seed.run(format!("w{pointer},{source};")).show(FREE);
     }
-    run(&seed).prints("10");
+    common::run(&seed).prints("10");
 }
 
 // i
@@ -150,7 +148,7 @@ fn i_reads_bytes_and_reports_the_end_again_and_again() {
 fn i_of_an_empty_file_has_ended_at_once() {
     let mut seed = Seed::new();
     seed.run(format!("i{FREE};o{FREE};")).show(FREE + 8);
-    run(&seed).prints(b"\x001");
+    common::run(&seed).prints(b"\x001");
 }
 
 #[test]
@@ -201,12 +199,12 @@ fn i_fails_when_the_file_can_not_be_read() {
     let mut seed = Seed::new();
     seed.open_data(name);
     seed.run(format!("i{FREE};e;"));
-    run(&seed).fails("can not read a file (0)");
+    common::run(&seed).fails("can not read a file (0)");
 
     let mut seed = Seed::after_boot();
     seed.open_code(name);
     seed.run(format!("i{FREE};e;"));
-    run(&seed).fails("can not read a file (2)");
+    common::run(&seed).fails("can not read a file (2)");
 
     let world = World::new();
     world.file("base.seed", format!("i{FREE};"));
@@ -226,14 +224,14 @@ fn o_writes_every_byte_value() {
         seed.number(at, u32::from(byte), 8).run(format!("o{at};"));
         all.push(byte);
     }
-    run(&seed).prints(all);
+    common::run(&seed).prints(all);
 }
 
 #[test]
 fn o_output_comes_out_before_the_error() {
     let mut seed = Seed::new();
     seed.run(format!("o{A};o{B};c3;"));
-    run(&seed).prints_and_fails("AB", "is not defined (3)");
+    common::run(&seed).prints_and_fails("AB", "is not defined (3)");
 }
 
 #[test]
@@ -251,7 +249,7 @@ fn o_fails_when_the_reader_is_gone() {
         .unwrap();
     drop(child.stdout.take());
     assert_eq!(
-        stderr_and_code(&mut child),
+        common::stderr_and_code(&mut child),
         ("error: can not write (0)\n".into(), Some(1))
     );
 }
@@ -286,7 +284,7 @@ fn o_fails_when_the_last_flush_fails() {
             .spawn()
             .unwrap();
         assert_eq!(
-            stderr_and_code(&mut child),
+            common::stderr_and_code(&mut child),
             (format!("error: {message}\n"), Some(1))
         );
     }
@@ -373,7 +371,7 @@ fn f_looks_in_the_working_directory_and_not_next_to_the_seed() {
     command
         .current_dir(world.path().join("work"))
         .args(["../other/base.seed", "../other/main.eso"]);
-    finish(&mut command).prints("r");
+    common::finish(&mut command).prints("r");
 }
 
 #[test]
@@ -414,7 +412,7 @@ fn f_reads_s_before_it_writes_d_when_both_are_the_same_cell() {
 fn z_closes_main_too_and_then_has_nothing_to_close() {
     let mut seed = Seed::new();
     seed.run(format!("z;o{A};z;"));
-    run(&seed).prints_and_fails("A", "there is no file to close");
+    common::run(&seed).prints_and_fails("A", "there is no file to close");
 }
 
 // q and e
@@ -425,7 +423,7 @@ fn q_exits_with_the_code_and_writes_the_output_first() {
         let mut seed = Seed::new();
         seed.number(FREE, code, 8)
             .run(format!("o{A};q{FREE};o{B};"));
-        run(&seed).exits(i32::try_from(code).unwrap(), "A", "");
+        common::run(&seed).exits(i32::try_from(code).unwrap(), "A", "");
     }
 }
 
@@ -433,7 +431,7 @@ fn q_exits_with_the_code_and_writes_the_output_first() {
 fn q_uses_8_cells_only() {
     let mut seed = Seed::new();
     seed.number(FREE, 0x107, 9).run(format!("q{FREE};"));
-    run(&seed).exits(7, "", "");
+    common::run(&seed).exits(7, "", "");
 }
 
 #[test]
@@ -442,14 +440,14 @@ fn q_works_inside_a_call() {
     seed.number(FREE, 3, 8)
         .define(1, format!("q{FREE};e;"))
         .run(format!("c1;o{A};e;"));
-    run(&seed).exits(3, "", "");
+    common::run(&seed).exits(3, "", "");
 }
 
 #[test]
 fn e_without_a_caller_is_done() {
     let mut seed = Seed::new();
     seed.run(format!("o{A};e;o{B};"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 #[test]
@@ -458,21 +456,21 @@ fn e_returns_behind_the_call() {
     seed.define(1, format!("o{A};c2;o{A};e;"))
         .define(2, format!("o{B};e;"))
         .run(format!("c1;o{C};c2;e;"));
-    run(&seed).prints("ABACB");
+    common::run(&seed).prints("ABACB");
 }
 
 #[test]
 fn running_past_the_last_instruction_is_done() {
     let mut seed = Seed::new();
     seed.run(format!("o{A};"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 #[test]
 fn running_past_the_last_instruction_inside_a_call_is_done_too() {
     let mut seed = Seed::new();
     seed.define(1, format!("o{A};")).run(format!("c1;o{B};e;"));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 // a, d and c
@@ -481,7 +479,7 @@ fn running_past_the_last_instruction_inside_a_call_is_done_too() {
 fn a_puts_code_behind_the_seed() {
     let mut seed = Seed::new();
     seed.append(format!("o{B};")).run(format!("o{A};"));
-    run(&seed).prints("AB");
+    common::run(&seed).prints("AB");
 }
 
 #[test]
@@ -491,7 +489,7 @@ fn a_copies_the_instruction() {
     let pointer = seed.store(at, &format!("o{A};")).pointer(at);
     // Afterwards the cells turn into something else.
     seed.run(format!("a{pointer};n{at},{at},{at};n{},0,0;", at + 40));
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 #[test]
@@ -499,14 +497,14 @@ fn a_ignores_operands_that_the_instruction_does_not_have() {
     let mut seed = Seed::new();
     seed.append(format!("o{A},4294967295,4294967295;"))
         .append("e4294967295,1,2;");
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 #[test]
 fn a_takes_operands_up_to_32_bits() {
     let mut seed = Seed::new();
     seed.append("c4294967295;");
-    run(&seed).fails("is not defined (4294967295)");
+    common::run(&seed).fails("is not defined (4294967295)");
 }
 
 #[test]
@@ -516,7 +514,7 @@ fn a_and_d_work_from_appended_code() {
     let end = seed.stored("e;");
     seed.define(1, format!("d2;a{print};a{end};e;"))
         .run("c1;c2;c2;e;");
-    run(&seed).prints("AA");
+    common::run(&seed).prints("AA");
 }
 
 #[test]
@@ -544,7 +542,7 @@ fn every_instruction_works_when_appended() {
 fn d_without_code_behind_it_is_an_empty_definition() {
     let mut seed = Seed::new();
     seed.run(format!("d1;c1;o{A};"));
-    run(&seed).prints("");
+    common::run(&seed).prints("");
 }
 
 #[test]
@@ -553,7 +551,7 @@ fn d_can_give_two_names_to_the_same_code() {
     seed.run("d1;")
         .define(2, format!("o{A};e;"))
         .run("c1;c2;e;");
-    run(&seed).prints("AA");
+    common::run(&seed).prints("AA");
 }
 
 #[test]
@@ -564,12 +562,12 @@ fn d_again_replaces_an_unlocked_definition() {
         .run("c2;")
         .define(1, format!("o{B};e;"))
         .run("c2;c1;e;");
-    run(&seed).prints("ABB");
+    common::run(&seed).prints("ABB");
 }
 
 #[test]
 fn c_of_an_unused_definition_fails() {
-    run_text("c5;").fails("is not defined (5)");
+    common::run_text("c5;").fails("is not defined (5)");
 }
 
 // x
@@ -578,26 +576,26 @@ fn c_of_an_unused_definition_fails() {
 fn x_locks_a_definition_that_can_still_be_called() {
     let mut seed = Seed::new();
     seed.define(1, format!("o{A};e;")).run("x1;c1;d1;");
-    run(&seed).prints_and_fails("A", "can not change (1)");
+    common::run(&seed).prints_and_fails("A", "can not change (1)");
 }
 
 #[test]
 fn x_twice_is_no_error() {
     let mut seed = Seed::new();
     seed.define(1, format!("o{A};e;")).run("x1;x1;c1;e;");
-    run(&seed).prints("A");
+    common::run(&seed).prints("A");
 }
 
 #[test]
 fn x_locks_only_the_definition_it_names() {
     let mut seed = Seed::new();
     seed.run("d1;d2;d3;x2;d1;d3;d2;");
-    run(&seed).fails("can not change (2)");
+    common::run(&seed).fails("can not change (2)");
 }
 
 #[test]
 fn x_of_an_unused_definition_fails() {
-    run_text("x5;").fails("nothing to lock (5)");
+    common::run_text("x5;").fails("nothing to lock (5)");
 }
 
 // The command line
