@@ -103,6 +103,12 @@ proc note_stuck {
   assign tree 0 32
 }
 
+-- base.eso does not see the patterns of the program.
+macro look_for_hidden d pattern {
+  clear d
+  if is_base { get_pattern d 1 pattern IS_IN_BASE; not d d }
+}
+
 cells match_pattern 32
 cells match_left 32
 
@@ -133,6 +139,9 @@ proc parse {
       leave is
       get_pattern level 32 candidate LEVEL
       is_less is level least 32
+      cells is_hidden
+      look_for_hidden is_hidden candidate
+      or is is is_hidden
       if is { } else {
         copy match_left left 32
         copy match_pattern candidate 32
@@ -210,13 +219,16 @@ proc parse_unit {
     loop {
       is_zero is candidate 32
       leave is
-      assign match_left 0 32
-      copy match_pattern candidate 32
-      call match
-      is_zero is tree 32
-      not is is
-      leave is
-      return_to begin
+      look_for_hidden is candidate
+      if is { } else {
+        assign match_left 0 32
+        copy match_pattern candidate 32
+        call match
+        is_zero is tree 32
+        not is is
+        leave is
+        return_to begin
+      }
       get_pattern candidate 32 candidate NEXT
     }
     is_zero is candidate 32

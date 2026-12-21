@@ -19,8 +19,10 @@ cells token_word 32
 cells token_glued               -- nothing stands before it
 cells token_end                 -- the end of a line or file
 
--- Fields of a word. IS_PART: some pattern has it as a symbol.
+-- Fields of a word: some pattern has it as a symbol, and one of base.eso does. What
+-- a program invents does not change how base.eso is read.
 const IS_PART = 2
+const IS_BASE_PART = 7
 
 -- The left side of a definition may invent symbols, so nobody can know where they
 -- end. There, a row of symbols only ends before a `$` or `:=>`.
@@ -101,13 +103,17 @@ proc read_known_symbol {
   cells best 32
   cells best_position 32
   cells found
+  cells reads_base
+  is_less reads_base position main_start 32
   clear found
   loop {
     cells is
     call take
     call look_up
     if is_new { } else {
-      get_word is 1 word IS_PART
+      if reads_base { get_word is 1 word IS_BASE_PART } else {
+        get_word is 1 word IS_PART
+      }
       if is {
         set found
         copy best word 32
@@ -205,8 +211,11 @@ text t_z "z";             cells w_z 32;           know w_z t_z
 text t_like "like";       cells w_like 32;        know w_like t_like
 
 put_word w_hole IS_PART one 1
+put_word w_hole IS_BASE_PART one 1
 put_word w_now IS_PART one 1
+put_word w_now IS_BASE_PART one 1
 put_word w_core IS_PART one 1
+put_word w_core IS_BASE_PART one 1
 
 macro is_token d word { is_same d token_word word WORD_BITS }
 

@@ -66,7 +66,7 @@ proc copy_line {
 }
 
 -- A definition with a block becomes code of its own, once for each combination of
--- types and as long as the world stays the same.
+-- types and as long as the world it can see stays the same.
 const INSTANCE_BITS = 10
 const MADE_IN = 1               -- what `world` was then
 const PARAMETERS = 2            -- cells for the values of the holes, in a row
@@ -101,7 +101,16 @@ proc sign {
   }
 }
 
+cells world_now 32
+proc find_world {
+  cells at 32
+  cells is
+  get_meaning at 32 meaning DEFINED_AT
+  is_less is at main_start 32
+  if is { copy world_now base_world 32 } else { copy world_now world 32 }
+}
 proc find_instance {
+  call find_world
   get_meaning instance 32 meaning INSTANCES
   loop {
     cells is
@@ -111,7 +120,7 @@ proc find_instance {
     is_zero is instance 32
     leave is
     get_instance old 32 MADE_IN
-    is_same is old world 32
+    is_same is old world_now 32
     field_at at instances 9 INSTANCE_BITS instance SIGNATURE
     load_all other at 128 7
     cells fits
@@ -156,7 +165,7 @@ proc make_instance {
   get_meaning older 32 meaning INSTANCES
   put_instance NEXT older 32
   put_meaning meaning INSTANCES instance 32
-  put_instance MADE_IN world 32
+  put_instance MADE_IN world_now 32
   field_at at instances 9 INSTANCE_BITS instance SIGNATURE
   store_all at signature 128 7
 

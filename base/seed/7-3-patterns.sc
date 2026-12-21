@@ -15,6 +15,8 @@ const HOLES = 2                 -- how many
 const LEVEL = 3                 -- `z`, 0 for a command
 const MEANINGS = 4              -- the newest one
 const IS_INFIX = 5              -- begins with a hole
+const IS_IN_BASE = 6            -- base.eso has defined it
+const PARENT = 7                -- the same one in base.eso, if the program changed it
 cells patterns (512 * 1024)
 cells next_pattern 32 = 1
 macro get_pattern d n pattern field { get d n patterns 9 PATTERN_BITS pattern field }
@@ -57,6 +59,7 @@ text too_many_patterns "too many patterns"
 text too_many_meanings "too many definitions"
 text only_local "':=>>' does not exist yet"
 
+cells is_base                   -- whether base.eso is being read
 cells new_parts 256
 cells new_names 256
 cells part_count 32
@@ -158,6 +161,7 @@ proc read_left_side {
   cells part 16
   cells limit 32 = MAX_PARTS
   cells has_rest
+  is_less is_base token_at main_start 32
   set is_left_side
   clear has_rest
   assign new_parts 0 32
@@ -227,6 +231,7 @@ proc read_left_side {
       assign measured 0 32
       copy measured part WORD_BITS
       put_word measured IS_PART one 1
+      if is_base { put_word measured IS_BASE_PART one 1 }
       call measure
     }
     step index 0 4 is
@@ -237,7 +242,6 @@ proc read_left_side {
 cells pattern 32
 cells list_word 32
 proc find_pattern {
-  cells link 32
   cells is
   is_value is new_parts.13 FIXED 3
   not is_infix is
@@ -262,18 +266,31 @@ proc find_pattern {
     leave is
     get_pattern pattern 32 pattern NEXT
   }
-  is_zero is pattern 32
-  if is { call add_pattern } else {
-    if has_level { put_pattern pattern LEVEL new_level 32 }
+  loop {
+    cells is_known
+    cells was_in_base
+    is_zero is pattern 32
+    not is_known is
+    if is_known {
+      if has_level { } else { get_pattern new_level 32 pattern LEVEL }
+      get_pattern was_in_base 1 pattern IS_IN_BASE
+      is_same is_known was_in_base is_base 1
+    }
+    if is_known {
+      -- The same file defines it again, so it is the newest one now.
+      put_pattern pattern LEVEL new_level 32
+      call unlink_pattern
+    } else { call add_pattern }
+    call link_pattern
+    leave one
   }
 }
 
--- The list of a word is sorted: longer fixed text first, then fewer holes, then
--- the newer one. So the first one that fits is the one that wins.
+-- `pattern` is the one from base.eso that the program changes, or 0.
 proc add_pattern {
-  cells link 32
-  cells other 32
+  cells parent 32
   cells at 32
+  copy parent pattern 32
   take_entry pattern next_pattern PATTERN_BITS too_many_patterns
   field_at at patterns 9 PATTERN_BITS pattern 8
   store_all at new_parts 256 8
@@ -281,9 +298,35 @@ proc add_pattern {
   put_pattern pattern HOLES hole_count 32
   put_pattern pattern LEVEL new_level 32
   put_pattern pattern IS_INFIX is_infix 1
+  put_pattern pattern IS_IN_BASE is_base 1
+  put_pattern pattern PARENT parent 32
+}
+
+-- Takes `pattern` out of its list, or puts it in. The list of a word is sorted:
+-- longer fixed text first, then fewer holes, then the newer one. So the first one
+-- that fits is the one that wins.
+cells link 32
+proc begin_list {
   if is_infix { field_at link words 8 WORD_BITS list_word CONTINUES } else {
     field_at link words 8 WORD_BITS list_word STARTS
   }
+}
+proc unlink_pattern {
+  cells other 32
+  cells is
+  call begin_list
+  loop {
+    load_all other link 32 5
+    is_same is other pattern 32
+    leave is
+    field_at link patterns 9 PATTERN_BITS other NEXT
+  }
+  get_pattern other 32 pattern NEXT
+  store_all link other 32 5
+}
+proc link_pattern {
+  cells other 32
+  call begin_list
   loop {
     cells stop
     cells length 32
@@ -307,13 +350,18 @@ proc add_pattern {
   put_pattern pattern NEXT other 32
 }
 
+-- Counts the changes, for the finished code in 7-7. Code from base.eso only sees
+-- the changes in the second one.
+cells world 32
+cells base_world 32
+
 -- Gives `pattern` a new meaning, which is still empty.
 cells meaning 32
 cells owner 32                  -- the type that is being defined
-cells world 32                  -- counts the changes, see 7-5
 proc add_meaning {
   cells older 32
   cells at 32
+  cells over
   take_entry meaning next_meaning MEANING_BITS too_many_meanings
   get_pattern older 32 pattern MEANINGS
   put_meaning meaning NEXT older 32
@@ -321,5 +369,18 @@ proc add_meaning {
   put_meaning meaning OWNER owner 32
   field_at at meanings 9 MEANING_BITS meaning 8
   store_all at new_names 256 8
-  step world 0 32 at
+  step world 0 32 over
+  if is_base { step base_world 0 32 over }
+}
+
+-- Where nothing in the program fits, the meanings from base.eso follow.
+macro first_meaning d pattern {
+  cells parent 32
+  cells is
+  get_pattern d 32 pattern MEANINGS
+  is_zero is d 32
+  if is {
+    get_pattern parent 32 pattern PARENT
+    get_pattern d 32 parent MEANINGS
+  }
 }

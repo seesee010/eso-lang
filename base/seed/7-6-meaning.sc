@@ -20,6 +20,7 @@ cells give_number 32 = 3        -- GIVE, the last one that only takes values
 -- Reads a whole statement into `tree`.
 proc parse_statement {
   cells is
+  is_less is_base token_at main_start 32
   assign stuck_at 0 32
   assign wanted 0 32
   call parse
@@ -297,9 +298,16 @@ proc does_not_know {
 -- hole.
 proc choose_meaning {
   cells is
+  cells parent 32
+  get_pattern parent 32 problem_pattern PARENT
   get_pattern meaning 32 problem_pattern MEANINGS
   loop {
     cells wanted_type 32
+    is_zero is meaning 32
+    if is {
+      get_pattern meaning 32 parent MEANINGS
+      assign parent 0 32
+    }
     is_zero is meaning 32
     if is { call does_not_know }
     get_meaning wanted_type 32 meaning OWNER
@@ -345,7 +353,7 @@ proc translate_pattern {
   enter frame 192
   copy node tree 32
   get_tree pattern_now 32 node CONTENT
-  get_pattern meaning 32 pattern_now MEANINGS
+  first_meaning meaning pattern_now
   get_meaning core_number 32 meaning CORE_WORD
   clear gives
   call look_for_values

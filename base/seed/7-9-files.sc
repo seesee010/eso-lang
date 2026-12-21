@@ -31,7 +31,7 @@ proc define_code {
   is_zero is owner 32
   if is { } else {
     -- `x <~ 3` can not ask for the type of x before it knows what to do.
-    get_pattern meaning 32 pattern MEANINGS
+    first_meaning meaning pattern
     get_meaning core_number 32 meaning CORE_WORD
     call look_for_values
     if takes_values { } else { fail t_not_for_types }
@@ -55,6 +55,32 @@ proc define_code {
       call look_for_end
       if at_end { } else { call no_sense }
     } else { call skip_statement }
+    call share_meaning
+  }
+}
+-- A definition inside of a type is for its values, wherever they are. So base.eso
+-- gets it too if it has the same pattern. Its finished code stays good, because none
+-- of it can be for a type that is new.
+macro copy_field field from {
+  cells old 32
+  get_meaning old 32 from field
+  put_meaning meaning field old 32
+}
+proc share_meaning {
+  cells from 32
+  cells to 32
+  cells is
+  copy from meaning 32
+  get_pattern to 32 pattern PARENT
+  is_zero is owner 32
+  if is { assign to 0 32 }
+  is_zero is to 32
+  if is { } else {
+    copy pattern to 32
+    call add_meaning
+    copy_field BODY from
+    copy_field IS_BLOCK from
+    copy_field DEFINED_AT from
   }
 }
 proc define_core_word {
