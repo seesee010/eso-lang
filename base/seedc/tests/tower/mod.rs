@@ -6,31 +6,30 @@
 
 use seedc::Source;
 
-/// The levels of the tower, from the bottom to the top.
-const LEVELS: [(&str, &str); 7] = [
-    ("0-bits.sc", include_str!("../../../seed/0-bits.sc")),
-    (
-        "1-characters.sc",
-        include_str!("../../../seed/1-characters.sc"),
-    ),
-    ("2-reading.sc", include_str!("../../../seed/2-reading.sc")),
-    ("3-ignoring.sc", include_str!("../../../seed/3-ignoring.sc")),
-    ("4-names.sc", include_str!("../../../seed/4-names.sc")),
-    (
-        "5-arithmetic.sc",
-        include_str!("../../../seed/5-arithmetic.sc"),
-    ),
-    ("6-numbers.sc", include_str!("../../../seed/6-numbers.sc")),
-];
+/// The files of the tower, from the bottom to the top.
+macro_rules! tower {
+    ($($name:literal)*) => {
+        [$(Source { name: $name, text: include_str!(concat!("../../../seed/", $name)) }),*]
+    };
+}
+const TOWER: [Source; 7] = tower! {
+    "0-bits.sc"
+    "1-characters.sc"
+    "2-reading.sc"
+    "3-ignoring.sc"
+    "4-names.sc"
+    "5-arithmetic.sc"
+    "6-numbers.sc"
+};
 
-/// Compiles the whole tower with `text` on top of it.
-pub fn compile(text: &str) -> String {
-    let mut files = LEVELS.to_vec();
-    files.push(("top.sc", text));
-    let sources: Vec<Source> = files
-        .into_iter()
-        .map(|(name, text)| Source { name, text })
-        .collect();
+/// Compiles the tower up to the file `last`, with `text` on top of it.
+pub fn compile(last: &str, text: &str) -> String {
+    let last = TOWER.iter().position(|source| source.name == last);
+    let mut sources = TOWER[..=last.expect("the file is in the list")].to_vec();
+    sources.push(Source {
+        name: "top.sc",
+        text,
+    });
     seedc::compile(&sources).expect("the tower compiles")
 }
 

@@ -14,7 +14,8 @@ use tower::Random;
 
 fn run(program: impl AsRef<[u8]>) -> Outcome {
     static SEED: OnceLock<String> = OnceLock::new();
-    let seed = SEED.get_or_init(|| tower::compile(include_str!("../../seed/list-words.sc")));
+    let seed = SEED
+        .get_or_init(|| tower::compile("6-numbers.sc", include_str!("../../seed/list-words.sc")));
     common::run(seed, program)
 }
 

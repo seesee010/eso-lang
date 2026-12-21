@@ -16,7 +16,8 @@ use tower::Random;
 /// Prints all numbers of the program.
 fn run(program: impl AsRef<[u8]>) -> Outcome {
     static SEED: OnceLock<String> = OnceLock::new();
-    let seed = SEED.get_or_init(|| tower::compile(include_str!("../../seed/show-numbers.sc")));
+    let seed = SEED
+        .get_or_init(|| tower::compile("6-numbers.sc", include_str!("../../seed/show-numbers.sc")));
     common::run(seed, program)
 }
 
@@ -121,7 +122,11 @@ fn add_gives_the_sum_and_what_is_over() {
           if over { output yes } else { output no }
           output newline
         }\n";
-    common::run(&tower::compile(&format!("{show}{text}")), "").prints(expected);
+    common::run(
+        &tower::compile("6-numbers.sc", &format!("{show}{text}")),
+        "",
+    )
+    .prints(expected);
 }
 
 #[test]
@@ -141,5 +146,5 @@ fn dividing_by_10_leaves_the_rest() {
         .unwrap();
         writeln!(expected, "{}\n{}", a / 10, a % 10).unwrap();
     }
-    common::run(&tower::compile(&text), "").prints(expected);
+    common::run(&tower::compile("6-numbers.sc", &text), "").prints(expected);
 }
