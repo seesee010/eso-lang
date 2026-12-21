@@ -43,7 +43,7 @@ them.
   are known while compiling, never on what is in a cell.
 - **Cells start at a multiple of their count**, rounded up to a power of two. So
   the low bits of a pointer into them are 0 and can be set directly, without an
-  addition.
+  addition. Later, smaller ones fill the gaps.
 - **`=` counts only once**, when the seed starts. A block that runs again finds
   its cells the way it left them.
 - **Every copy of a block has its own cells and names.** A macro sees its

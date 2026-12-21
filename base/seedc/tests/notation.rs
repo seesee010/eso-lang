@@ -54,6 +54,12 @@ fn cells_start_with_their_value() {
 }
 
 #[test]
+fn small_cells_fill_the_gaps_before_large_ones() {
+    // `b` has to begin at 64, so `c` fits in front of it, at 8. 64 - 8 is '8'.
+    run("cells a; cells b 64; cells c 8; cells d 8 = b - c; output d").prints("8");
+}
+
+#[test]
 fn cells_start_at_a_multiple_of_their_count() {
     let code = "cells a; cells b 5; cells c 32; cells d 3; cells e 33";
     for (name, count) in [("a", 1), ("b", 8), ("c", 32), ("d", 4), ("e", 64)] {
@@ -293,7 +299,10 @@ fn the_largest_values_still_fit() {
     assert!(compile("cells a 8 = 255").is_ok());
     assert!(compile("cells a 32 = 4294967295").is_ok());
     assert!(compile("cells a 8388608").is_ok());
-    fails("cells a 8388608; cells b", "1: the world has no cells left");
+    // These are all cells but the first two.
+    let all = "repeat i 23 { cells a (8388608 >> i) }";
+    assert!(compile(all).is_ok());
+    fails(&format!("{all}; cells b"), "1: the world has no cells left");
     assert!(compile("repeat i 32768 { loop { } }").is_ok());
     let labels = "repeat i 32768 { loop { } }; if one { }";
     fails(labels, "1: these are more labels than the core has");
