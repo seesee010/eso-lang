@@ -571,3 +571,302 @@ fn output_comes_before_the_error() {
         assert_eq!(both, format!("Berror: {error}\n"), "{name}");
     }
 }
+
+// ---- The same instructions in the core and in C ----
+
+/// An instruction that exists in both worlds.
+#[derive(Clone, Copy)]
+enum Op {
+    Nand(u32, u32, u32),
+    Jump(u32, u32),
+    Label(u32),
+    Read(u32, u32),
+    Write(u32, u32),
+    Input(u32),
+    Output(u32),
+}
+
+/// Text for the core. Running past the end means exit code 0.
+fn seed(ops: &[Op]) -> String {
+    ops.iter().fold(String::new(), |mut text, op| {
+        let _ = match op {
+            Op::Nand(d, a, b) => writeln!(text, "n{d},{a},{b};"),
+            Op::Jump(a, k) => writeln!(text, "j{a},{k};"),
+            Op::Label(k) => writeln!(text, "l{k};"),
+            Op::Read(d, p) => writeln!(text, "r{d},{p};"),
+            Op::Write(p, a) => writeln!(text, "w{p},{a};"),
+            Op::Input(d) => writeln!(text, "i{d};"),
+            Op::Output(a) => writeln!(text, "o{a};"),
+        };
+        text
+    })
+}
+
+fn generated(ops: &[Op]) -> String {
+    let body = ops.iter().fold(String::new(), |mut text, op| {
+        let _ = match op {
+            Op::Nand(d, a, b) => writeln!(text, "  m[{d}] = !(m[{a}] & m[{b}]);"),
+            Op::Jump(a, k) => writeln!(text, "  if (m[{a}]) goto L{k};"),
+            Op::Label(k) => writeln!(text, "L{k}:"),
+            Op::Read(d, p) => writeln!(text, "  m[{d}] = m[addr({p})];"),
+            Op::Write(p, a) => writeln!(text, "  m[addr({p})] = m[{a}];"),
+            Op::Input(d) => writeln!(text, "  eso_getchar({d});"),
+            Op::Output(a) => writeln!(text, "  (void)putchar(byte({a}));"),
+        };
+        text
+    });
+    format!("int main(void) {{\n{body}  return 0;\n}}\n")
+}
+
+/// Runs in the core. The main program is the file that `i` reads from.
+fn in_core(ops: &[Op], input: &[u8]) -> Outcome {
+    let folder = Folder::new();
+    let base = folder.write("base.seed", seed(ops));
+    let main = folder.write("main.eso", input);
+    run(Command::new(CORE).args([base, main]), b"", RUN_LIMIT)
+}
+
+/// Checks the core against C for every input, then returns what they agree on.
+fn in_both(ops: &[Op], inputs: &[Vec<u8>]) -> Vec<Outcome> {
+    let program = Program::new(&[], &generated(ops));
+    let agree = |input: &Vec<u8>| {
+        let outcome = in_core(ops, input);
+        program.expect("", input, &outcome);
+        outcome
+    };
+    inputs.iter().map(agree).collect()
+}
+
+/// Builds gates out of NANDs, each result in a new cell.
+struct Circuit {
+    ops: Vec<Op>,
+    next: u32,
+}
+
+impl Circuit {
+    fn nand(&mut self, a: u32, b: u32) -> u32 {
+        self.next += 1;
+        self.ops.push(Op::Nand(self.next, a, b));
+        self.next
+    }
+
+    fn and(&mut self, a: u32, b: u32) -> u32 {
+        let c = self.nand(a, b);
+        self.nand(c, c)
+    }
+
+    fn or(&mut self, a: u32, b: u32) -> u32 {
+        let (na, nb) = (self.nand(a, a), self.nand(b, b));
+        self.nand(na, nb)
+    }
+
+    fn xor(&mut self, a: u32, b: u32) -> u32 {
+        let (some, not_both) = (self.or(a, b), self.nand(a, b));
+        self.and(some, not_both)
+    }
+
+    /// The adder of base as it is written there, 25 NANDs per bit.
+    fn add(&mut self, a: u32, b: u32, sum: u32) {
+        let mut carry = 0;
+        for i in 0..32 {
+            let (a, b, before) = (a + i, b + i, self.ops.len());
+            let half = self.xor(a, b);
+            let bit = self.xor(half, carry);
+            let both = self.and(a, b);
+            let half = self.xor(a, b);
+            let passed = self.and(carry, half);
+            carry = self.or(both, passed);
+            assert_eq!(self.ops.len() - before, 25);
+            // The last gate of the sum writes straight to its place.
+            for op in &mut self.ops[before..] {
+                if let Op::Nand(d, _, _) = op
+                    && *d == bit
+                {
+                    *d = sum + i;
+                }
+            }
+        }
+    }
+}
+
+const A: u32 = 100;
+const B: u32 = 132;
+const SUM: u32 = 200;
+
+fn pairs() -> Vec<(u32, u32)> {
+    let edges = [0, 1, 0x7fff_ffff, 0x8000_0000, 0x5555_5555, u32::MAX];
+    let mut random = Random(0x0add_0add);
+    let mut pairs: Vec<_> = edges
+        .iter()
+        .flat_map(|&a| edges.map(|b| (a, b)))
+        .chain([(2, 3), (200, 100)])
+        .collect();
+    pairs.extend((0..1000).map(|_| (random.next(), random.next())));
+    pairs
+}
+
+fn sum_bytes((a, b): (u32, u32)) -> [u8; 4] {
+    a.wrapping_add(b).to_le_bytes()
+}
+
+/// Both numbers are part of the program, nothing but NANDs and output.
+#[test]
+fn same_adder_straight_line() {
+    for (a, b) in [
+        (0x89ab_cdef, 0x9876_5432),
+        (u32::MAX, 1),
+        (1_234_567, 7_654_321),
+    ] {
+        let mut circuit = Circuit {
+            ops: Vec::new(),
+            next: 1000,
+        };
+        for i in 0..32 {
+            for (at, value) in [(A, a), (B, b)] {
+                if value >> i & 1 == 1 {
+                    circuit.ops.push(Op::Nand(at + i, 0, 0));
+                }
+            }
+        }
+        circuit.add(A, B, SUM);
+        circuit
+            .ops
+            .extend([0, 8, 16, 24].map(|i| Op::Output(SUM + i)));
+        let outcomes = in_both(&circuit.ops, &[Vec::new()]);
+        assert_eq!(outcomes, [ok(&sum_bytes((a, b)))], "{a} + {b}");
+    }
+}
+
+/// The same adder, but the numbers come from the input, in a loop.
+#[test]
+fn same_adder_in_a_loop() {
+    let mut circuit = Circuit {
+        ops: vec![Op::Nand(1, 0, 0), Op::Label(1)],
+        next: 1000,
+    };
+    // The end flag of each byte lands in the next one, which is read later.
+    // The last flag goes to cell B + 32, which nobody uses.
+    circuit.ops.extend([Op::Input(A), Op::Jump(A + 8, 2)]);
+    circuit.ops.extend((1..8).map(|i| Op::Input(A + 8 * i)));
+    circuit.add(A, B, SUM);
+    circuit
+        .ops
+        .extend([0, 8, 16, 24].map(|i| Op::Output(SUM + i)));
+    circuit.ops.extend([Op::Jump(1, 1), Op::Label(2)]);
+
+    let input = pairs()
+        .iter()
+        .flat_map(|(a, b)| [a.to_le_bytes(), b.to_le_bytes()].concat())
+        .collect();
+    let output: Vec<u8> = pairs().into_iter().flat_map(sum_bytes).collect();
+    assert_eq!(in_both(&circuit.ops, &[input]), [ok(&output)]);
+}
+
+/// Pseudo-random NANDs over 64 cells, so that results are used and overwritten
+/// often. All cells are printed again and again.
+#[test]
+fn same_random_nands() {
+    const FIRST: u32 = 1;
+    const COUNT: u32 = 64;
+    const ROUNDS: usize = 20;
+    let mut random = Random(0x4e41_4e44);
+    for program in 0..5 {
+        let mut ops = Vec::new();
+        for at in FIRST..FIRST + COUNT {
+            if random.within(0, 2) == 1 {
+                ops.push(Op::Nand(at, 0, 0));
+            }
+        }
+        let mut last = Vec::new();
+        for _ in 0..ROUNDS {
+            for _ in 0..40 {
+                let d = random.within(FIRST, FIRST + COUNT);
+                let a = random.within(0, FIRST + COUNT);
+                let b = random.within(0, FIRST + COUNT);
+                ops.push(Op::Nand(d, a, b));
+            }
+            last = (0..COUNT / 8).map(|i| Op::Output(FIRST + 8 * i)).collect();
+            ops.extend(&last);
+        }
+        let outcomes = in_both(&ops, &[Vec::new()]);
+        assert_eq!(outcomes[0].code, Some(0), "program {program}");
+        assert_eq!(outcomes[0].stderr, "", "program {program}");
+        assert_eq!(outcomes[0].stdout.len(), ROUNDS * last.len());
+        // Not a degenerate program that ends in all zeros or ones.
+        assert!(outcomes[0].stdout.iter().any(|&b| b != 0 && b != 255));
+    }
+}
+
+/// Pointers come from the input. Good ones work the same, wild ones fail with
+/// the same message after the same output.
+#[test]
+fn same_pointers_and_same_errors() {
+    let pointer = |first: u32| (0..4).map(move |i| Op::Input(first + 8 * i));
+    let mut ops = vec![Op::Nand(1, 0, 0)];
+    ops.extend(pointer(100)); // 100..132 is where to write
+    ops.extend(pointer(200)); // 200..232 is where to read
+    ops.extend([
+        Op::Write(100, 1),
+        Op::Output(96), // shows the lowest bits of the pointer
+        Op::Read(302, 200),
+        Op::Output(300),
+        Op::Input(400),
+        Op::Output(400),
+        Op::Output(401), // moved by one, so the end flag is on top
+    ]);
+    let last = CELLS - 1;
+    let cases = [
+        (500, 500),
+        (500, 501),
+        (last, last),
+        (last, last - 1),
+        (0, 0),
+        (100, 200), // changes the pointer it is using
+        (CELLS, 0),
+        (0, CELLS),
+        (CELLS + 5, u32::MAX),
+        (0, u32::MAX),
+        (0, 1 << 31),
+    ];
+    let inputs: Vec<Vec<u8>> = cases
+        .iter()
+        .flat_map(|(w, r): &(u32, u32)| {
+            let both = [w.to_le_bytes(), r.to_le_bytes()].concat();
+            [both.clone(), [&both[..], b"\x81"].concat()]
+        })
+        .collect();
+    let outcomes = in_both(&ops, &inputs);
+    for ((w, r), pair) in cases.iter().zip(outcomes.chunks(2)) {
+        let wild = [w, r].into_iter().find(|&&p| p >= CELLS);
+        for outcome in pair {
+            let expected = wild.map_or(String::new(), |p| outside(*p).stderr);
+            assert_eq!(outcome.stderr, expected, "write {w}, read {r}");
+            assert_eq!(outcome.code, Some(i32::from(wild.is_some())));
+        }
+    }
+    // Without a further byte the character is 0 and the flag is set.
+    assert!(outcomes[0].stdout.ends_with(&[4, 0, 128]));
+    assert!(outcomes[1].stdout.ends_with(&[4, 0x81, 0x40]));
+}
+
+/// The numbers and characters themselves reach over the end of the world.
+#[test]
+fn same_errors_at_the_edge() {
+    let cases = [
+        (Op::Read(5, CELLS - 32), None),
+        (Op::Read(5, CELLS - 31), Some(CELLS)),
+        (Op::Read(5, u32::MAX), Some(u32::MAX)),
+        (Op::Write(CELLS - 1, 5), Some(CELLS)),
+        (Op::Output(CELLS - 8), None),
+        (Op::Output(CELLS - 7), Some(CELLS)),
+        (Op::Output(u32::MAX), Some(u32::MAX)),
+        (Op::Input(CELLS - 9), None),
+        (Op::Input(CELLS - 8), Some(CELLS)),
+        (Op::Input(CELLS), Some(CELLS)),
+    ];
+    for (op, missing) in cases {
+        let outcomes = in_both(&[op], &[b"a".to_vec()]);
+        let expected = missing.map_or(String::new(), |at| outside(at).stderr);
+        assert_eq!(outcomes[0].stderr, expected, "{}", seed(&[op]));
+    }
+}
