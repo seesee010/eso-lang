@@ -28,7 +28,103 @@ proc name_hole {
 }
 
 -- A definition of one line is copied to the place that uses it.
-const USE_BITS = 13
+-- What the code of `meaning` can see right now.
+cells world_now 32
+proc find_world {
+  cells at 32
+  cells is
+  get_meaning at 32 meaning DEFINED_AT
+  is_less is at main_start 32
+  if is { copy world_now base_world 32 } else { copy world_now world 32 }
+}
+
+-- `$a & $b` alone is used hundreds of times to add two numbers. So the trees of
+-- such a line are kept, behind an entry that says what they are good for. This entry
+-- has a tree in CONTENT and these fields:
+const KEPT_WORLD = KIND
+const KEPT_MEANING = FIRST
+const NO_PLACE = BEGINS_AT      -- 0, which it is for no other tree
+cells next_kept 32 = KEPT_TREES
+-- Between two statements nobody uses a kept tree, so all can go. An entry that is
+-- not overwritten yet stays good, because its trees are behind it.
+proc make_room {
+  cells limit 32 = KEPT_TREES + MOST_KEPT / 2
+  cells is
+  is_less is next_kept limit 32
+  if is { } else { assign next_kept KEPT_TREES 32 }
+}
+
+cells row_from 32
+
+-- Sets `tree` to that of the line at `block_at`, which belongs to `meaning`.
+proc read_line {
+  cells row 160
+  cells at 32
+  cells is
+  cells fits
+  call find_world
+  get_meaning at 32 meaning KEPT
+  field_at at trees 8 TREE_BITS at 0
+  load_all row at 160 8
+  is_same is row.(KEPT_WORLD * 32) world_now 32
+  is_same fits row.(KEPT_MEANING * 32) meaning 32
+  and is is fits
+  is_zero fits row.(NO_PLACE * 32) 32
+  and is is fits
+  if is { copy tree row.(CONTENT * 32) 32 } else {
+    copy row_from next_tree 32
+    return_to block_at
+    call parse_statement
+    call keep_line
+  }
+}
+macro move_link link distance {
+  cells is
+  is_zero is link 32
+  if is { } else { add link link distance 32 is }
+}
+
+-- Moves the trees from `row_from` on to the kept ones.
+proc keep_line {
+  cells row 160
+  cells at 32
+  cells other 32
+  cells distance 32             -- added to the number of each tree
+  cells end 32
+  cells last 32 = KEPT_TREES + MOST_KEPT
+  cells from 32
+  cells over
+  copy from row_from 32
+  not_all other from 32
+  add_carry distance next_kept other 32 over
+  step distance 0 32 over
+  add end next_tree distance 32 over
+  is_less over end last 32
+  if over {
+    copy row.(KEPT_WORLD * 32) world_now 32
+    copy row.(KEPT_MEANING * 32) meaning 32
+    assign row.(NO_PLACE * 32) 0 32
+    add tree tree distance 32 over
+    copy row.(CONTENT * 32) tree 32
+    put_meaning meaning KEPT next_kept 32
+    field_at at trees 8 TREE_BITS next_kept 0
+    store_all at row 160 8
+    loop {
+      is_same over from next_tree 32
+      leave over
+      field_at at trees 8 TREE_BITS from 0
+      load_all row at 160 8
+      move_link row.(FIRST * 32) distance
+      move_link row.(SIBLING * 32) distance
+      add other from distance 32 over
+      field_at at trees 8 TREE_BITS other 0
+      store_all at row 160 8
+      step from 0 32 over
+    }
+    copy next_kept end 32
+  }
+}
+const USE_BITS = 15
 cells uses USE_BITS             -- by the current definition, so that this ends
 proc copy_line {
   cells over
@@ -57,8 +153,7 @@ proc copy_line {
   copy first_binding old_next 32
   assign give_way TO_CALLER 2
   get_meaning block_at 32 meaning BODY
-  return_to block_at
-  call parse_statement
+  call read_line
   clear is_give
   call translate
   -- Only `^` gives a value.
@@ -106,14 +201,6 @@ proc sign {
   }
 }
 
-cells world_now 32
-proc find_world {
-  cells at 32
-  cells is
-  get_meaning at 32 meaning DEFINED_AT
-  is_less is at main_start 32
-  if is { copy world_now base_world 32 } else { copy world_now world 32 }
-}
 proc find_instance {
   call find_world
   get_meaning instance 32 meaning INSTANCES

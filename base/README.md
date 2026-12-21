@@ -107,7 +107,7 @@ of the design document. This is how base does it:
   `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`
   and `count`.
 - **A definition of one line is copied** to where it is used. So `$a & $b` costs
-  no call.
+  no call. Base reads the line once, and again after a new definition.
 - **A definition with a block becomes code of its own**, once for each combination
   of types. It is made again after a new definition, because that may change what
   it means.
@@ -127,7 +127,7 @@ What is missing for now:
 - `@>` only counts, up to 1023, and both ends have to be known while compiling. The
   body is there once for each round.
 - Definitions of one line that use each other twice, again and again, double their
-  work with every step. A single statement or block can use 8191 of them, then a
+  work with every step. A single statement or block can use 32767 of them, then a
   message says that it is too much. Every round of a `@>` counts, so a long loop can
   reach this without any doubling. A definition with a block is translated only
   once, so it does not have this problem.

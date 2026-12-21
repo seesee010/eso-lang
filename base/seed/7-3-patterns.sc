@@ -30,6 +30,7 @@ const CORE_WORD = 3             -- what `!cc>` named, 0 for eso code
 const IS_BLOCK = 4
 const INSTANCES = 5
 const DEFINED_AT = 6
+const KEPT = 7                  -- the tree of its line, see 7-7
 cells meanings (512 * 1024)
 cells next_meaning 32 = 1
 macro get_meaning d n meaning field { get d n meanings 9 MEANING_BITS meaning field }
