@@ -21,9 +21,7 @@ impl<'text> Seed<'text> {
     }
 
     fn next_byte(&mut self) -> Option<u8> {
-        let (&byte, rest) = self.rest.split_first()?;
-        self.rest = rest;
-        Some(byte)
+        self.rest.split_off_first().copied()
     }
 
     fn skip(&mut self, byte: u8) -> bool {
@@ -55,13 +53,11 @@ impl<'text> Seed<'text> {
     }
 
     fn number(&mut self) -> Option<u32> {
-        let mut number: Option<u32> = None;
-        while let Some((digit @ b'0'..=b'9', rest)) = self.rest.split_first() {
-            let digit = u32::from(digit - b'0');
-            number = Some(number.unwrap_or(0).checked_mul(10)?.checked_add(digit)?);
-            self.rest = rest;
-        }
-        number
+        let digits = self.rest.iter().take_while(|byte| byte.is_ascii_digit());
+        let (digits, rest) = self.rest.split_at(digits.count());
+        self.rest = rest;
+        // This also refuses an empty text and a number that is too big.
+        str::from_utf8(digits).ok()?.parse().ok()
     }
 }
 
