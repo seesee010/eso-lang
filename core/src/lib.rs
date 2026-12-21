@@ -7,6 +7,7 @@
 mod error;
 mod instruction;
 mod seed;
+mod world;
 
 pub use error::Error;
 
