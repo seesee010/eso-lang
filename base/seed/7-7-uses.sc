@@ -28,7 +28,12 @@ proc name_hole {
 }
 
 -- A definition of one line is copied to the place that uses it.
+const USE_BITS = 13
+cells uses USE_BITS             -- by the current definition, so that this ends
 proc copy_line {
+  cells over
+  step uses 0 USE_BITS over
+  if over { fail_here too_much_code }
   cells frame 128
   const old_first = frame
   const old_next = frame.32
@@ -145,6 +150,7 @@ proc make_instance {
   const body = frame.160
   const instance_now = frame.192
   const old_way = frame.224
+  const old_uses = frame.226
   cells is
   cells older 32
   cells at 32
@@ -185,6 +191,8 @@ proc make_instance {
   }
   restore first_binding old_next 16
   copy code_begin next_code 32
+  copy old_uses uses USE_BITS
+  assign uses 0 USE_BITS
   assign give_way TO_RESULT 2
   assign result_type 0 32
   take_down end_label next_label
@@ -207,6 +215,7 @@ proc make_instance {
   copy end_label old_label 32
   copy result_type old_type 32
   copy result_at old_at 32
+  copy uses old_uses USE_BITS
   copy give_way old_way 2
   exit frame 256
 }

@@ -192,6 +192,7 @@ proc run_statement {
   cells after 32
   call next_token
   assign give_way NOWHERE 2
+  assign uses 0 USE_BITS
   call parse_statement
   copy after token_at 32
   call translate
