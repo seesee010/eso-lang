@@ -58,6 +58,7 @@ impl<W: Write> Machine<W> {
     /// Loads the seed text. `program` becomes the bottom of the file stack.
     ///
     /// # Errors
+    ///
     /// If the seed is broken, too long, or its labels clash.
     pub fn try_new(seed: &[u8], program: File, output: W) -> Result<Self, Error> {
         let mut machine = Self {
@@ -81,6 +82,7 @@ impl<W: Write> Machine<W> {
     /// case.
     ///
     /// # Errors
+    ///
     /// The first thing that went wrong.
     pub fn run(mut self) -> Result<u8, Error> {
         let result = self.execute();

@@ -4,8 +4,7 @@
 
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{BufReader, Read};
-use std::os::unix::ffi::OsStrExt;
+use std::io::BufReader;
 use std::path::Path;
 
 use crate::{Error, Layer};
@@ -67,6 +66,8 @@ impl Files {
     /// Puts a file on top and tells if that worked. A file that can not be
     /// opened is no error, and uses up no layer.
     pub(crate) fn open(&mut self, name: &[u8], layer: FileLayer) -> Result<bool, Error> {
+        use std::os::unix::ffi::OsStrExt;
+
         let Some(file) = open_file(Path::new(OsStr::from_bytes(name))) else {
             return Ok(false);
         };
@@ -91,6 +92,8 @@ impl Files {
     /// The next byte of the top file, or `None` if it has ended or no file is
     /// open.
     pub(crate) fn next_byte(&mut self) -> Result<Option<u8>, Error> {
+        use std::io::Read;
+
         let Some(top) = self.stack.last_mut().filter(|file| !file.ended) else {
             return Ok(None);
         };
@@ -112,13 +115,14 @@ impl Files {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
     use std::{env, fs, process};
 
     use super::*;
 
     #[test]
     fn the_end_of_a_file_is_final() {
+        use std::io::Write;
+
         let path = env::temp_dir().join(format!("eso-core-end-{}", process::id()));
         let mut writer = File::create(&path).unwrap();
         writer.write_all(b"a").unwrap();
