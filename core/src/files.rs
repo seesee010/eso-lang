@@ -24,6 +24,14 @@ pub fn open_file(path: &Path) -> Option<File> {
     (!is_directory).then_some(file)
 }
 
+/// Which layer a newly opened file gets.
+#[derive(Debug, Clone, Copy)]
+pub enum FileLayer {
+    Given(Layer),
+    /// The next one that no file had before.
+    New,
+}
+
 struct OpenFile {
     reader: BufReader<File>,
     layer: Layer,
@@ -56,27 +64,18 @@ impl Files {
         });
     }
 
-    /// Puts a file on top and tells if that worked. Code files opened while
-    /// booting belong to base, later ones get a layer of their own. Data gets
-    /// the layer that opens it, or a library could have its data read with the
-    /// rights of whoever comes next on the stack.
-    pub fn open(
-        &mut self,
-        name: &[u8],
-        is_code: bool,
-        booting: bool,
-        acting: Layer,
-    ) -> Result<bool, Error> {
+    /// Puts a file on top and tells if that worked. A file that can not be
+    /// opened is no error, and uses up no layer.
+    pub fn open(&mut self, name: &[u8], layer: FileLayer) -> Result<bool, Error> {
         let Some(file) = open_file(Path::new(OsStr::from_bytes(name))) else {
             return Ok(false);
         };
         if self.stack.len() >= MAX_FILES {
             return Err(Error::TooManyFiles);
         }
-        let layer = match (is_code, booting) {
-            (false, _) => acting,
-            (true, true) => Layer::BASE,
-            (true, false) => {
+        let layer = match layer {
+            FileLayer::Given(layer) => layer,
+            FileLayer::New => {
                 self.last_layer = self.last_layer.next().ok_or(Error::TooManyLayers)?;
                 self.last_layer
             }

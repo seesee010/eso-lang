@@ -5,7 +5,7 @@
 use std::fs::File;
 use std::io::Write;
 
-use crate::files::Files;
+use crate::files::{FileLayer, Files};
 use crate::instruction::{Instruction, Op};
 use crate::seed::Seed;
 use crate::world::World;
@@ -148,7 +148,7 @@ impl<W: Write> Machine<W> {
         Ok(0)
     }
 
-    /// The layer that `a`, `d` and `x` act with: the highest of the running
+    /// The layer that `a`, `d`, `x` and `f` act with: the highest of the running
     /// instruction's own, the top file's and those of all callers.
     /// Base works on behalf of whoever wrote the code it reads or was called
     /// by, so it must not lend them its own rights. The same goes for main.
@@ -242,14 +242,22 @@ impl<W: Write> Machine<W> {
         Ok(())
     }
 
+    /// Code files get a layer of their own, except while booting, when all of
+    /// them belong to base. Data gets the layer that opens it, or a library
+    /// could have its data read with the rights of whoever comes next on the
+    /// stack.
     #[inline(never)]
     fn open(&mut self, own: Layer, name: u32, result: u32, kind: u32) -> Result<(), Error> {
         let name = self.world.name(name)?;
         let is_code = self.world.bit(kind)? == 1;
-        let acting = self.acting_layer(own);
+        let layer = if is_code && !self.booting {
+            FileLayer::New
+        } else {
+            FileLayer::Given(self.acting_layer(own))
+        };
         let [result] = self.world.writable(own, result)?;
         let opened = match name {
-            Some(name) => self.files.open(&name, is_code, self.booting, acting)?,
+            Some(name) => self.files.open(&name, layer)?,
             None => false,
         };
         *result = u8::from(opened);
@@ -372,7 +380,7 @@ mod tests {
         let mut machine = machine(b"");
         machine
             .files
-            .open(b"/dev/null", true, true, Layer::BASE)
+            .open(b"/dev/null", FileLayer::Given(Layer::BASE))
             .unwrap();
         machine.booting = false;
         // The file from the boot phase stays base and hides main below it.
@@ -380,13 +388,10 @@ mod tests {
         machine.files.close().unwrap();
         assert_eq!(machine.acting_layer(Layer::BASE), Layer::MAIN);
 
+        machine.files.open(b"/dev/null", FileLayer::New).unwrap();
         machine
             .files
-            .open(b"/dev/null", true, false, Layer::MAIN)
-            .unwrap();
-        machine
-            .files
-            .open(b"/dev/null", false, false, Layer(2))
+            .open(b"/dev/null", FileLayer::Given(Layer(2)))
             .unwrap();
         assert_eq!(machine.acting_layer(Layer::BASE), Layer(2));
         assert_eq!(machine.acting_layer(Layer(7)), Layer(7));
