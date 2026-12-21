@@ -78,20 +78,68 @@ proc print_number {
 
 -- Ends everything with the message at `print_at`. The levels below use it too,
 -- although it stands here: a message names its line, and that is a number.
-text error_line "error: line "
+--
+-- base.eso is read before the program, which begins at `main_start`. The core
+-- does not tell the name of the program, so only base.eso has one.
+text error "error: "
+text in_base "base.eso "
+text in_line "line "
 text colon ": "
-proc stop {
-  cells message 32
-  cells code 8 = 1
-  copy message print_at 32
-  assign print_at error_line 32
-  call print
-  copy print_me line 32
+cells main_start 32 = sources
+macro say text { assign print_at text 32; call print }
+
+-- Counts the lines up to `position`. `in_main` says whose lines they are.
+cells in_main
+proc find_line {
+  cells at 32
+  cells stop
+  is_less in_main position main_start 32
+  not in_main in_main
+  if in_main { copy at main_start 32 } else { assign at sources 32 }
+  assign print_me 1 32
+  loop {
+    cells passed 8
+    is_same stop at position 32
+    leave stop
+    load_all passed at 8 3
+    is_character stop passed '\n'
+    if stop { step print_me 0 32 stop }
+    step at 3 32 stop
+  }
+}
+-- A statement of the program can fail inside of base.eso. Then both are named.
+cells statement_at 32 = sources
+proc begin_problem {
+  cells at 32
+  say error
+  call find_line
+  if in_main { } else {
+    copy at position 32
+    copy position statement_at 32
+    call find_line
+    if in_main {
+      say in_line
+      call print_number
+      say colon
+    }
+    copy position at 32
+    call find_line
+    say in_base
+  }
+  say in_line
   call print_number
-  assign print_at colon 32
-  call print
-  copy print_at message 32
-  call print
+  say colon
+}
+proc end_problem {
+  cells code 8 = 1
   output newline
   quit code
+}
+proc stop {
+  cells message 32
+  copy message print_at 32
+  call begin_problem
+  copy print_at message 32
+  call print
+  call end_problem
 }

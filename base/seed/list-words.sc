@@ -5,7 +5,7 @@
 -- Shows that the levels 1 to 4 work: prints every word of the program once. The
 -- first line is word 1, the second line is word 2, and so on.
 
-call start_reading
+call load_file
 loop {
   call ignore
   leave done

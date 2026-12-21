@@ -15,12 +15,13 @@ messages. Level 1 can already fail, but a message names its line, and only level
 | 4     | characters become words, words get numbers           | `seed/4-names.sc`      | works   |
 | 5     | adding, with a sum and a carry for each bit          | `seed/5-arithmetic.sc` | works   |
 | 6     | `42` becomes a number and a number becomes `42`      | `seed/6-numbers.sc`    | works   |
-| 7, 8  | patterns and `:=>`, then all the usual symbols       | `base.eso`             | planned |
+| 7     | patterns, `:=>`, types and `#`                       | `seed/7-*.sc`          | works   |
+| 8     | the usual symbols: `<~` `+` `-` `&` `!>` ...         | `base.eso`             | begun   |
 | 9     | writing C                                            | `base.eso`             | planned |
 
-The design document moves on to `base.eso` with level 5. Here the seed also has the
-levels 5 and 6. They are short, and `base.eso` can use numbers and messages with a
-line from its beginning.
+The design document moves on to `base.eso` with level 5. Here the seed goes up to
+level 7. So `base.eso` is ordinary eso from its first line on, and everything in it
+is a pattern.
 
 The lowest levels can not be written in eso, because nothing can read eso yet.
 They use a plain notation instead, which [seedc](seedc/README.md) turns into seed
@@ -29,7 +30,20 @@ nobody needs it anymore.
 
 ## Try it
 
-Two small programs show what the tower can do. `list-words.sc` prints every word
+`base.sc` is the program that belongs on top of the whole tower. It reads
+`base/base.eso`, so start it from the root of the repository:
+
+```sh
+cargo run --manifest-path base/seedc/Cargo.toml -- \
+  base/seed/[0-7]*.sc base/seed/base.sc > /tmp/base.seed
+echo '# !> 1 + 1' > /tmp/sum.eso
+cargo run --release --manifest-path core/Cargo.toml -- /tmp/base.seed /tmp/sum.eso
+```
+
+Only lines with a `#` in front run so far, while compiling. Programs follow with
+level 9.
+
+Two smaller programs show what the tower can do. `list-words.sc` prints every word
 of a file once, and the number of the line is the number of the word.
 `show-numbers.sc` prints every number of a file.
 
@@ -44,7 +58,7 @@ echo 'x <~ 42 + 007' > /tmp/numbers.eso
 cargo run --release -- /tmp/numbers.seed /tmp/numbers.eso
 ```
 
-The tests are in `seedc/tests/words.rs` and `seedc/tests/numbers.rs`.
+The tests are in `seedc/tests/words.rs`, `numbers.rs` and `patterns.rs`.
 
 ## Words
 
@@ -58,9 +72,10 @@ The tests are in `seedc/tests/words.rs` and `seedc/tests/numbers.rs`.
 - `--` starts a comment up to the end of the line, except in a text.
 - `:=>{` is two words, but `?>$` is one. Where a symbol really ends depends on
   the patterns that exist, so level 7 cuts it.
-- There is room for 16383 different words. Their texts share 512 KiB, with one
+- There is room for 8191 different words. Their texts share 128 KiB, with one
   more byte for the end of each. A word needs that room while it is read, even if
   it is known already.
+- All files together can have 256 KiB, `base.eso` included.
 
 ## Numbers
 
@@ -71,6 +86,53 @@ that is no number. That is also true for `4294967296a`.
 These numbers have no sign, because they are also addresses and sizes. `<int>`,
 the type with a sign, comes with level 8.
 
+## Patterns
+
+How a pattern is written, which one wins and what a level is stands in chapter 5
+of the design document. This is how base does it:
+
+| File                 | What it does |
+|----------------------|--------------|
+| `7-1-records.sc`     | tables, and a stack for procs that call themselves |
+| `7-2-tokens.sc`      | cuts symbols where the longest known one ends |
+| `7-3-patterns.sc`    | reads the left side of `:=>` and sorts the patterns, the winner first |
+| `7-4-trees.sc`       | finds the patterns that a statement is made of. If one does not fit, the next one gets its turn |
+| `7-5-code.sc`        | collects core instructions, gives them to the core and runs them |
+| `7-6-meaning.sc`     | turns trees into code, and picks the meaning that fits the types |
+| `7-7-uses.sc`        | uses definitions that are written in eso |
+| `7-8-core-words.sc`  | what `!cc>` can name |
+| `7-9-files.sc`       | goes through a file, statement by statement |
+
+- **`$a !& $b :=> !cc> nand`** gives a pattern a meaning that is built in. Only
+  `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`
+  and `count`.
+- **A definition of one line is copied** to where it is used. So `$a & $b` costs
+  no call.
+- **A definition with a block becomes code of its own**, once for each combination
+  of types. It is made again after a new definition, because that may change what
+  it means.
+- **A program does not change `base.eso`.** What it defines again is only new for
+  itself. The types of a program are the exception. Their definitions belong to the
+  values, so they count wherever these are used.
+- **A type can be defined several times**, to add something to it. It has to keep
+  its size. That also works with `<int>` and `<bit>`.
+- **The name of a loop ends with the loop.** The variables that the block has made
+  stay.
+
+What is missing for now:
+
+- `:=>>`, `'` for the older meaning, and imports.
+- `$&x` and `$*x` outside of `base.eso`, and blocks as values.
+- Definitions that call themselves.
+- `@>` only counts, up to 1023, and both ends have to be known while compiling. The
+  body is there once for each round.
+- Definitions of one line that use each other twice, again and again, double their
+  work with every step. A single statement or block can use 8191 of them, then a
+  message says that it is too much. Every round of a `@>` counts, so a long loop can
+  reach this without any doubling. A definition with a block is translated only
+  once, so it does not have this problem.
+- `?>`, texts, and with them everything that needs a decision at runtime.
+
 ## Messages
 
 | Message | When |
@@ -79,6 +141,14 @@ the type with a sign, comes with level 8.
 | `error: line 3: a character that means nothing` | a control character, also in a text. Only a tab is fine there |
 | `error: line 3: too many words` | words or text do not fit |
 | `error: line 3: this number is too big` | above 4294967295 |
+| `error: line 3: too much source code` | the files do not fit |
+| `error: line 3: this needs too much code at once` | a single statement or block does too much |
+| `error: line 3: this type has another size already` | a type is defined again with another size |
+| `error: line 3: the lines with '#' need too much code` | all of them together, the core has room for 1048576 instructions |
+| `error: line 3: 'x' is not defined` | nobody has made this name |
+| `error: line 3: '+' makes no sense here` | no pattern goes on like that |
+| `error: line 3: '+' does not know what to do with <int> and <bit>` | no meaning fits these types |
+| `error: line 3: base.eso line 17: ...` | line 3 used something from `base.eso`, and that went wrong |
 
 They go to stdout, because the core has no way to write to stderr. The exit code
 is 1. They can not name the file yet: the core opens the main program and does not

@@ -50,6 +50,14 @@ macro is_value d a value n {
     leave one
   }
 }
+macro is_zero d a n {
+  clear d
+  loop {
+    repeat i n { leave a.i }
+    set d
+    leave one
+  }
+}
 
 -- Counts up, for a number in the cells `from` to `to - 1` of a. In a pointer
 -- that is a step of 2^from cells. `over` tells that it started from 0 again.
@@ -63,21 +71,35 @@ macro step a from to over {
     leave one
   }
 }
+-- The other way round. Nobody may go below 0.
+macro step_back a from to {
+  loop {
+    repeat i (to - from) {
+      cells was
+      copy was a.from.i 1
+      not a.from.i a.from.i
+      leave was
+    }
+    leave one
+  }
+}
 
 -- Reads or writes n cells in a row through the pointer p. The address has to
 -- be a multiple of 2^low, and n at most 2^low. Then the low bits of p count
 -- the cells and nothing has to be added.
 macro load_all d p n low {
-  repeat i n {
-    assign p i low
-    load d.i p
-  }
+  repeat i n { point p i low; load d.i p }
   assign p 0 low
 }
 macro store_all p a n low {
-  repeat i n {
-    assign p i low
-    store p a.i
-  }
+  repeat i n { point p i low; store p a.i }
   assign p 0 low
+}
+-- Moves the low bits of p from cell i - 1 to cell i. Bit b only changes if i / 2^b
+-- does, so most of the time one or two instructions are enough. The 65536 keep the
+-- numbers above 0.
+macro point p i low {
+  repeat b low {
+    repeat once ((65536 + i >> b) - (65535 + i >> b)) { not p.b (1 - (i >> b & 1)) }
+  }
 }

@@ -30,7 +30,8 @@ comment.
 
 These are instructions of the core, with the operands in the same order:
 `nand d a b`, `load d p` (`r`), `store p a` (`w`), `input d` (`i`), `output a`
-(`o`), `quit a` (`q`). `zero` and `one` are the cells 0 and 1, and hold these
+(`o`), `quit a` (`q`), `open name d s` (`f`), `close` (`z`), `append p` (`a`),
+`define k` (`d`), `run k` (`c`). The k of a proc is `const k = proc p`. `zero` and `one` are the cells 0 and 1, and hold these
 values. Never write to them, seedc does not notice it and everything relies on
 them.
 
@@ -42,7 +43,7 @@ them.
   are known while compiling, never on what is in a cell.
 - **Cells start at a multiple of their count**, rounded up to a power of two. So
   the low bits of a pointer into them are 0 and can be set directly, without an
-  addition.
+  addition. Later, smaller ones fill the gaps.
 - **`=` counts only once**, when the seed starts. A block that runs again finds
   its cells the way it left them.
 - **Every copy of a block has its own cells and names.** A macro sees its

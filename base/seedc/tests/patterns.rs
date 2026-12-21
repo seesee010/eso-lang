@@ -1,0 +1,491 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Level 7 of the tower and `base.eso`: patterns, types and `#`.
+
+mod common;
+mod tower;
+
+use std::env;
+use std::fmt::Write;
+use std::sync::OnceLock;
+
+use common::Outcome;
+use tower::Random;
+
+fn run(program: impl AsRef<[u8]>) -> Outcome {
+    static SEED: OnceLock<String> = OnceLock::new();
+    let seed = SEED.get_or_init(|| {
+        // Base opens base/base.eso, starting from the current folder.
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        env::set_current_dir(root).expect("the repository is there");
+        tower::compile("7-9-files.sc", include_str!("../../seed/base.sc"))
+    });
+    common::run(seed, program)
+}
+
+#[track_caller]
+fn fails(program: &str, message: &str) {
+    run(program).ends_with(1, format!("error: {message}\n"));
+}
+
+#[test]
+fn an_empty_program_does_nothing() {
+    run("").prints("");
+    run("-- nothing\n\n;;\n").prints("");
+}
+
+#[test]
+fn one_and_one_is_two() {
+    run("# !> 1 + 1").prints("2\n");
+}
+
+/// Writes a random term, and gives its value and its level.
+fn term(random: &mut Random, depth: u32, text: &mut String) -> i32 {
+    if depth == 0 || random.below(4) == 0 {
+        let number = random.next() >> random.below(32);
+        text.push_str(&number.to_string());
+        return number.cast_signed();
+    }
+    // Always with brackets. The levels have a test of their own.
+    let operator = ["-", "~", "+", "-", "&", "><", "|", "!&"][random.below(8)];
+    let is_prefix = random.below(4) == 0;
+    text.push('(');
+    let value = if is_prefix {
+        text.push_str(if operator == "-" { "-" } else { "~" });
+        let a = term(random, depth - 1, text);
+        if operator == "-" {
+            a.wrapping_neg()
+        } else {
+            !a
+        }
+    } else {
+        let operator = if operator == "~" { "+" } else { operator };
+        let a = term(random, depth - 1, text);
+        write!(text, " {operator} ").expect("a string takes text");
+        let b = term(random, depth - 1, text);
+        match operator {
+            "+" => a.wrapping_add(b),
+            "-" => a.wrapping_sub(b),
+            "&" => a & b,
+            "><" => a ^ b,
+            "|" => a | b,
+            _ => !(a & b),
+        }
+    };
+    text.push(')');
+    value
+}
+
+#[test]
+fn arithmetic_is_right() {
+    let mut random = Random(0x0e50_0007);
+    for _ in 0..12 {
+        let mut program = String::new();
+        let mut expected = String::new();
+        for _ in 0..5 {
+            program.push_str("# !> ");
+            let value = term(&mut random, 3, &mut program);
+            program.push('\n');
+            writeln!(expected, "{value}").expect("a string takes text");
+        }
+        run(&program).prints(&expected);
+    }
+}
+
+#[test]
+fn levels_say_who_comes_first() {
+    run("# !> 10 - 3 - 2; # !> 10 - (3 - 2)").prints("5\n9\n");
+    // `&` before `><` before `|`, and all of them after `+`.
+    run("# !> 1 | 6 >< 3 & 2 + 1; # !> -1 + 3").prints("5\n2\n");
+    run("$a <+> $b z 90 :=> ^ $a + $b + $b\n# !> 1 - 1 <+> 2 - 1").prints("-5\n");
+    run("$a <+> $b z 10 :=> ^ $a + $b + $b\n# !> 1 - 1 <+> 2 - 1").prints("2\n");
+    // Without a level it is 45, with `like` that of the other operator.
+    run("$a <+> $b :=> ^ $a - $b\n# !> 9 <+> 1 | 2").prints("6\n");
+    run("$a <+> $b like + :=> ^ $a - $b\n# !> 9 - 1 <+> 2 + 1").prints("7\n");
+}
+
+#[test]
+fn a_changed_definition_keeps_its_level() {
+    let program = "$a <+> $b z 90 :=> ^ 1\n$x <+> $y :=> ^ $x + $y + $y\n";
+    run(format!("{program}# !> 1 - 1 <+> 2")).prints("-4\n");
+}
+
+#[test]
+fn a_level_can_be_changed() {
+    run("$a & $b z 90 :=> ^ ~($a !& $b)\n# !> 6 & 2 + 1").prints("3\n");
+    run("$a <+> $b :=> ^ 1\n$a <+> $b z 90 :=> ^ $a - $b\n# !> 9 - 3 <+> 1").prints("7\n");
+}
+
+#[test]
+fn a_program_does_not_change_base() {
+    // `+` uses `&`, `|`, `sum`, `carry` and `i`, but its own ones.
+    run("$a & $b :=> ^ $a | $b\n# !> 1 + 1; # !> 1 & 2").prints("2\n3\n");
+    run("$a | $b z 99 :=> ^ 0\n# !> 1 + 1").prints("2\n");
+    run("sum :=> ^ 5\ncarry :=> ^ 1\ni :=> ^ 3\n# !> 1 + sum").prints("6\n");
+    // `-` still uses the old `+`.
+    run("$a + $b :=> ^ $a - $b\n# !> 5 + 3").prints("2\n");
+    // The type decides everywhere, because its values can be everywhere.
+    run("<nib> :=> [4] {\n  ~$x :=> ^ 7\n}\n# !> <nib> & <nib>").prints("7\n");
+}
+
+#[test]
+fn the_best_pattern_wins() {
+    // The longer text.
+    run("a $x :=> ^ 1\na $x b :=> ^ 2\na $x c :=> ^ 3\n# !> a 0\n# !> a 0 b\n# !> a 0 c")
+        .prints("1\n2\n3\n");
+    run("a $x b :=> ^ 2\na $x :=> ^ 1\n# !> a 0 b").prints("2\n");
+    run("1 + 1 :=> ^ 3\n# !> 1 + 1\n# !> 1 + 2").prints("3\n3\n");
+    // Then fewer holes, then the newer one.
+    run("ab $x $y :=> ^ 1\na b $x :=> ^ 2\n# !> a b 0").prints("2\n");
+    run("a $x..  :=> ^ 1\na $x :=> ^ 2\n# !> a 3").prints("2\n");
+    run("a $x :=> ^ 1\na $y :=> ^ 2\n# !> a 3").prints("2\n");
+    run("a $x :=> ^ 1\na $x.. :=> ^ 2\na $x :=> ^ 3\n# !> a 0").prints("3\n");
+    // Each one is in the list only once, or this would never end.
+    fails(
+        "a $x :=> ^ 1\na $x.. :=> ^ 2\na $x :=> ^ 3\n# !> a )",
+        "line 4: ')' makes no sense here",
+    );
+}
+
+#[test]
+fn going_back_takes_no_time() {
+    let program = format!(
+        "f $a g :=> ^ $a\nf $a :=> ^ $a + 1\n# !> {}0",
+        "f ".repeat(100)
+    );
+    run(program).prints("100\n");
+    // Also with several patterns that do not fit.
+    let program = "f $a g :=> ^ 0\nf $a k :=> ^ 0\nf $a l :=> ^ 0\nf $a :=> ^ $a + 1\n";
+    run(format!("{program}# !> {}0", "f ".repeat(20))).prints("20\n");
+    // And in a long file.
+    let patterns: Vec<String> = (0..100)
+        .map(|n| format!("p{n} $a q{n} :=> ^ $a\n"))
+        .collect();
+    let patterns = patterns.concat();
+    let line = |n, depth: usize| {
+        let (open, close) = ("(".repeat(depth), ")".repeat(depth));
+        format!("# x <~ {open}p{n} 1 q{n}{close}\n")
+    };
+    let lines = (0..11).flat_map(|depth| (0..100).map(move |n| line(n, depth)));
+    let lines: String = lines.collect();
+    run(format!("{patterns}{lines}# !> x")).prints("1\n");
+}
+
+#[test]
+fn a_pattern_that_does_not_fit_leaves_nothing_behind() {
+    let program = "h $a $b :=> ^ $a + $b\no $z $w kkkk :=> ^ 0\n\
+        o h $a $m j :=> ^ 0\no $z $w :=> ^ $z\n";
+    run(format!("{program}# !> o h 1 2 - 5")).prints("3\n");
+    let program = "$a ! $b k z 100 :=> ^ 0\n$a ! $b z 10 :=> ^ $a\n";
+    run(format!("{program}# !> -1 ! 5.0")).prints("-1\n");
+    // The first pattern ends its hole at `b`, the second one does not.
+    let program = "$a b $c :=> ^ $a + $c\np $x.. b zz :=> ^ 0\np $x.. :=> ^ $x + $x\n";
+    run(format!("{program}# !> p 1 b 2")).prints("6\n");
+    // What the first pattern has read is not left over for the second.
+    let nib = "$a ! $b ? :=> ^ 1\n<nib> :=> [4] {\n  $a ! :=> ^ 9\n}\n";
+    run(format!("{nib}# !> <nib> ! - 6")).prints("3\n");
+}
+
+#[test]
+fn a_hole_ends_where_the_text_of_its_pattern_goes_on() {
+    let program = "$a if $c else $b z 20 :=> ^ $a + $c + $b\n";
+    run(format!("{program}# !> 1 if 2 + 3 else 4 + 5")).prints("15\n");
+    run(format!("{program}# !> 1 if (2 if 3 else 4) else 5")).prints("15\n");
+    // Also in the middle of an operator, whatever its level is.
+    let program = "$x == $y z 40 :=> ^ $x - $y\n$a jf $c else $b :=> ^ $a + $c + $b\n";
+    run(format!("{program}# !> 1 jf 2 == 2 else 5")).prints("6\n");
+    // The inner pattern has the same text, and the outer one still needs it.
+    run("a $x b :=> ^ $x\nb :=> ^ 7\n# !> a a 1 b b").prints("1\n");
+    run("a $x b :=> ^ $x\nb :=> ^ 7\n# !> a (a 1 b) b").prints("1\n");
+    // Afterwards the text is an ordinary word again.
+    run("a $x b :=> ^ $x\n# b <~ 5\n# !> a 1 b + b").prints("6\n");
+    // A prefix takes one thing only, unless the hole has `..`.
+    run("f $x :=> ^ $x + $x\n# !> f 3 + 1").prints("7\n");
+    run("f $x.. :=> ^ $x + $x\n# !> f 3 + 1").prints("8\n");
+}
+
+#[test]
+fn symbols_are_cut_where_a_known_one_ends() {
+    run("# !> 5--1 is a comment").prints("5\n");
+    run("# !> ~-1").prints("0\n");
+    run("$a <+ $b :=> ^ 1\n# !> 1<+-2").prints("1\n");
+    run("$a <+ $b :=> ^ 1\n$a <+- $b :=> ^ 2\n# !> 1<+-2").prints("2\n");
+}
+
+#[test]
+fn definitions_can_have_a_block() {
+    let program = "f $x :=> {\n  y <~ $x + 1; y <~ y + y\n  ^ y\n}\n";
+    run(format!("{program}# !> f 1 + f 2\n# !> f (f 1)")).prints("10\n10\n");
+    // `^` ends the definition.
+    run("f $x :=> {\n  ^ 1\n  !> 2\n}\n# !> f 0").prints("1\n");
+    // What it uses may come later.
+    run("f $x :=> { ^ g $x }\ng $x :=> ^ $x + 1\n# !> f 1").prints("2\n");
+    // `#` changes nothing, definitions are always for the compiler.
+    run("# f $x :=> ^ $x\n# !> f 3").prints("3\n");
+    // Without `^` there is no value.
+    fails("f $x :=> $x + 1\n# !> f 1", "line 2: this gives no value");
+    // Every statement of a block can be as long as if it was alone.
+    let block = "  y <~ (((((((((y)))))))))\n".repeat(1500) + &"  y <~ y !& y\n".repeat(1500);
+    run(format!(
+        "f $x :=> {{\n  y <~ $x\n{block}  ^ y\n}}\n# !> f 5"
+    ))
+    .prints("5\n");
+    // A change counts for everything that is used after it.
+    run("g $x :=> ^ 1\nf $x :=> { ^ g $x }\n# !> f 0\ng $x :=> ^ 2\n# !> f 0").prints("1\n2\n");
+}
+
+#[test]
+fn a_definition_has_its_own_variables() {
+    run("f $x :=> { y <~ $x; ^ y }\n# y <~ 1; # !> f 5; # !> y").prints("5\n1\n");
+    fails(
+        "f $x :=> { ^ y }\n# y <~ 1\n# !> f 5",
+        "line 1: 'y' is not defined",
+    );
+    fails(
+        "f $x :=> ^ y\n# y <~ 1\n# !> f 5",
+        "line 1: 'y' is not defined",
+    );
+}
+
+#[test]
+fn variables_change_from_left_to_right() {
+    run("# x <~ 3; # !> x + (x <~ 5) + x").prints("13\n");
+    run("# x <~ 3; # !> x !& (x <~ 5)").prints("-2\n");
+    run("# x <~ y <~ 3; # x <~ x + 1; # !> x; # !> y").prints("4\n3\n");
+    // A variable wins against a pattern.
+    run("len $x :=> ^ 1\n# len <~ 7; # !> len + 1").prints("8\n");
+}
+
+#[test]
+fn single_bits_can_be_used() {
+    run("# !> 5.0; # !> 5.1; # !> 5.2; # !> 5.31").prints("1\n0\n1\n0\n");
+    run("# x <~ 1; # x.4 <~ x.0; # x.0 <~ <bit>; # !> x").prints("16\n");
+}
+
+#[test]
+fn a_loop_includes_both_ends() {
+    run("# @> i : 2 .. 4 { !> i }").prints("2\n3\n4\n");
+    run("# @> i : 2..1 { !> i }").prints("");
+    // The name belongs to the loop, and what the block makes does not.
+    run("# i <~ 9; # @> i : 1..2 { x <~ i }; # !> i; # !> x").prints("9\n2\n");
+    run("# @> i : 0..1023 { @> j : 0..0 { } }").prints("");
+    run("# x <~ 0; # @> i : 1..100 { x <~ x + i }; # !> x").prints("5050\n");
+}
+
+#[test]
+fn types_have_their_own_definitions() {
+    let nib = "<nib> :=> [4] {\n  ~$x :=> ^ 7\n  $a <+> $b :=> ^ 8\n  !> $x.. :=> { !> 9 }\n}\n";
+    run(format!("{nib}# !> ~<nib>; # !> ~5; # !> <nib>")).prints("7\n-6\n9\n");
+    run(format!("{nib}# !> <nib> <+> <nib>")).prints("8\n");
+    // What comes after the type does not belong to it.
+    run(format!("{nib}f $x :=> ^ 1\n# !> f 5")).prints("1\n");
+    // The same definition works for several types.
+    run("f $x :=> { !> $x }\n# f 4; # f 4.2; # f 5").prints("4\n1\n5\n");
+    fails(
+        &format!("{nib}# !> <nib> <+> 1"),
+        "line 6: '<+>' does not know what to do with <nib> and <int>",
+    );
+}
+
+#[test]
+fn a_type_can_get_more_definitions() {
+    run("<bit> :=> [1] { $a and $b :=> ^ $a & $b }\n# !> 1 + 1; # !> 1.0 and 3.0").prints("2\n1\n");
+    // `-` still uses the old `+`.
+    let int = "<int> :=> [32] {\n  $a ** $b :=> ^ $a - $b\n  $a + $b :=> ^ 9\n}\n";
+    run(format!("{int}# !> 5 ** 3; # !> 1 + 1; # !> 7 - 2")).prints("2\n9\n5\n");
+    // A type of the program is the same everywhere.
+    let nib = |n| format!("<nib> :=> [4] {{ ~$x :=> ^ {n} }}\n# !> <nib> & <nib>\n");
+    run(nib(7) + &nib(8)).prints("7\n8\n");
+}
+
+#[test]
+fn mistakes_are_explained() {
+    for (program, message) in [
+        (
+            "!> 1",
+            "programs do not work yet, only lines with '#' in front",
+        ),
+        ("# !> x", "'x' is not defined"),
+        ("# !> 1 +", "this statement is not finished"),
+        ("# !> 1 +\n2", "this statement is not finished"),
+        ("# @> i : 0..3\n{ }", "this statement is not finished"),
+        ("f $x :=>\n1", "this statement is not finished"),
+        ("# foo bar", "'foo' is not defined"),
+        ("# 5.0 <~ <bit>", "there is nothing to assign to here"),
+        ("f $x :=> $x.0 <~ <bit>; # f 1", "'$x' can not change here"),
+        (
+            "f $x :=> { $x.0 <~ <bit> }; # f 1",
+            "'$x' can not change here",
+        ),
+        ("f $&x.. :=> 1", "only base can use '$&' and '$*' for now"),
+        ("# !> 1 + )", "')' makes no sense here"),
+        ("# !> 1 2", "'2' makes no sense here"),
+        ("# !> (1 + 2", "this bracket does not end"),
+        ("# @> i : 1..2 { !> i", "this block does not end"),
+        ("<t> :=> [4] {\n~$x :=> ^ 1", "this block does not end"),
+        ("<int> :=> [8] { }", "this type has another size already"),
+        ("}", "'}' closes nothing"),
+        ("# 1 <~ 2", "there is nothing to assign to here"),
+        ("# ^ 1", "there is nobody to give this to"),
+        ("# !> !> 1", "this gives no value"),
+        (
+            "# !> <bit> + 1",
+            "'+' does not know what to do with <bit> and <int>",
+        ),
+        (
+            "# x <~ 1; # x <~ <bit>",
+            "'x' has been an <int> since line 1",
+        ),
+        (
+            "# x <~ <bit>; # x <~ 1",
+            "'x' has been a <bit> since line 1",
+        ),
+        ("# x <~ 1; # x.0 <~ 1", "a single bit can only be a <bit>"),
+        ("# !> 1.32", "there is no such bit"),
+        (
+            "# x <~ 1; # !> 1.x",
+            "this has to be a number that is known already",
+        ),
+        (
+            "# @> i : 0..1024 { }",
+            "a loop can only count to 1023 for now",
+        ),
+        ("# @> i : 1..2 3", "this has to be a block"),
+        ("# @> i : 1..2 { i <~ 5 }", "'i' can not change here"),
+        ("f $x :=> { $x <~ 1 }; # f 1", "'$x' can not change here"),
+        (
+            "f $x :=> { ^ f $x }; # f 1",
+            "'f' calls itself, that does not work yet",
+        ),
+        (
+            "f $x :=> { ^ 1; ^ <bit> }; # f 1",
+            "a definition can only give one type",
+        ),
+        ("f $x :=>> ^ 1", "':=>>' does not exist yet"),
+        ("f $x :=>", "this statement is not finished"),
+        (":=> 1", "a pattern needs text that belongs to it"),
+        ("$a $b :=> 1", "a pattern needs text that belongs to it"),
+        ("f $ x :=> 1", "a hole needs a name"),
+        ("f $&x :=> 1", "only base can use '$&' and '$*' for now"),
+        ("f $*x.. :=> 1", "only base can use '$&' and '$*' for now"),
+        ("f :=> !cc> give", "only base can use '!cc>'"),
+        ("$a <+> $b z 101 :=> 1", "a level is a number from 0 to 100"),
+        ("$a <+> $b like <-> :=> 1", "there is no operator like this"),
+        (
+            "<t> :=> [65] { }",
+            "a type is written like '<name>' and has a size from 1 to 64",
+        ),
+        (
+            "<t> :=> [0] { }",
+            "a type is written like '<name>' and has a size from 1 to 64",
+        ),
+        (
+            "<t> :=> [4] { 1 }",
+            "only definitions can be inside of a type",
+        ),
+        (
+            "<t> :=> [4] { $&x <~ $v.. :=> 1 }",
+            "this can not mean something else for a type",
+        ),
+    ] {
+        // The message names the line, so put the mistake on the second one.
+        let expected = message.replace("since line 1", "since line 2");
+        fails(&format!("\n{program}"), &format!("line 2: {expected}"));
+    }
+    fails(
+        "# !> 1 & <bit>",
+        "line 1: base.eso line 17: '!&' does not know what to do with <int> and <bit>",
+    );
+}
+
+#[test]
+fn only_what_does_not_fit_is_refused() {
+    let nested = |depth| format!("# !> {}1{}", "(".repeat(depth), ")".repeat(depth));
+    run(nested(300)).prints("1\n");
+    fails(&nested(3000), "line 1: this is nested too deep");
+
+    let long = |count| format!("# !> 1{}", " + 1".repeat(count));
+    run(long(200)).prints("201\n");
+    fails(&long(3000), "line 1: this statement is too long");
+
+    let hole = |count| format!("f{} :=> ^ 1", " $a".repeat(count));
+    run(hole(14)).prints("");
+    fails(&hole(15), "line 1: this pattern has too many parts");
+
+    // Definitions of one line are copied, so this doubles with every line.
+    let doubled = |count| {
+        let lines = (1..=count).map(|n| format!("d{n} $x :=> ^ d{0} (d{0} $x)\n", n - 1));
+        "d0 $x :=> ^ $x\n".to_string() + &lines.collect::<String>() + &format!("# !> d{count} 1")
+    };
+    run(doubled(8)).prints("1\n");
+    let outcome = run(doubled(22));
+    let output = String::from_utf8_lossy(&outcome.output).into_owned();
+    assert!(
+        output.ends_with(": this needs too much code at once\n"),
+        "{output}"
+    );
+    assert_eq!(outcome.end, Ok(1));
+
+    // The core has room for 1048576 instructions, but that is not its message.
+    let loops = "# @> i : 0..1000 { x <~ x + i }\n".repeat(5);
+    let outcome = run(format!("# x <~ 0\n{loops}"));
+    let message = "error: line 5: the lines with '#' need too much code\n";
+    outcome.ends_with(1, message);
+
+    let types = |count| {
+        let types = (0..count).map(|n| format!("<t{n}> :=> [1] {{ }}\n"));
+        types.collect::<String>()
+    };
+    // Two of 62 are `<int>` and `<bit>`.
+    run(types(60)).prints("");
+    fails(&types(61), "line 61: too many types");
+}
+
+/// Whatever the program is, base has to end with a message of its own.
+#[test]
+fn nonsense_does_no_harm() {
+    const PIECES: [&str; 32] = [
+        "#", "!>", "<~", "+", "-", "~", "><", "!&", "^", "(", ")", "{", "}", "[4]", "$x", "$&y",
+        "$z..", ".", "..", ":", "@>", ":=>", "z 45", "like +", "1", "7", "x", "f", "<int>",
+        "<bit>", ";", "\n",
+    ];
+    const LINES: [&str; 6] = [
+        "f $x :=> ^ $x + 1",
+        "x <~ 3",
+        "!> f x",
+        "<nib> :=> [4] { ~$a :=> ^ $a }",
+        "@> i : 0..3 { !> i }",
+        "$a plus $b z 70 :=> { y <~ $a; ^ y + $b }",
+    ];
+    let mut random = Random(0x0e50_0070);
+    for _ in 0..150 {
+        let mut program = String::new();
+        for _ in 0..=random.below(6) {
+            let mut words: Vec<&str> = LINES[random.below(LINES.len())].split(' ').collect();
+            if !words.contains(&":=>") {
+                words.insert(0, "#");
+            }
+            for _ in 0..random.below(3) {
+                let piece = PIECES[random.below(PIECES.len())];
+                let place = random.below(words.len());
+                if random.below(2) == 0 {
+                    words.insert(place, piece);
+                } else {
+                    words[place] = piece;
+                }
+            }
+            program.push_str(&words.join(" "));
+            program.push('\n');
+        }
+        let outcome = run(&program);
+        let output = String::from_utf8(outcome.output).expect("the output is text");
+        let last = output.lines().last().unwrap_or_default();
+        match outcome.end {
+            Ok(0) => assert!(!last.starts_with("error"), "{program}\n{output}"),
+            Ok(1) => assert!(last.starts_with("error: line "), "{program}\n{output}"),
+            end => panic!("{program}\n{output}\n{end:?}"),
+        }
+    }
+}

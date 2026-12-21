@@ -29,6 +29,19 @@ macro add_value d a value n over {
   repeat i n { add_bit d.i over a.i (value >> i & 1) }
 }
 
+-- Whether a < b, for numbers with n bits. The highest bit that differs decides.
+macro is_less d a b n {
+  clear d
+  loop {
+    repeat i n {
+      cells differs
+      xor differs a.(n - 1 - i) b.(n - 1 - i)
+      if differs { copy d b.(n - 1 - i) 1; leave one }
+    }
+    leave one
+  }
+}
+
 -- Divides the 32 bits of a by 10, one bit after the other from the top, like on
 -- paper. Afterwards a holds the result. The rest is 4 bits.
 macro divide_by_10 a rest {

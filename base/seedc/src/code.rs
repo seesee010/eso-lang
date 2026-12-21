@@ -65,8 +65,9 @@ impl Code {
 
 /// Hands out cells, labels and numbers for procs, each of them once.
 pub(crate) struct Numbers {
+    /// Cells that nobody has yet, as rows with their first cell and their end.
+    free_cells: Vec<(u32, u32)>,
     // The next free one of each.
-    cell: u32,
     label: u32,
     proc: u32,
 }
@@ -74,7 +75,7 @@ pub(crate) struct Numbers {
 impl Numbers {
     pub(crate) fn new() -> Self {
         Self {
-            cell: ONE + 1,
+            free_cells: vec![(ONE + 1, CELLS)],
             label: 0,
             proc: 0,
         }
@@ -82,22 +83,27 @@ impl Numbers {
 
     /// Reserves cells in a row. They start at a multiple of their count, rounded
     /// up to a power of two, so the low bits of a pointer into them can be set
-    /// without an addition.
+    /// without an addition. What is left out for that goes to later, smaller
+    /// ones.
     pub(crate) fn cells(&mut self, count: u32) -> Result<u32, Problem> {
         if count == 0 {
             return Err(Problem::NoCells);
         }
-        let start = count
+        let step = count
             .checked_next_power_of_two()
-            .and_then(|step| self.cell.checked_next_multiple_of(step));
-        let end = start.and_then(|start| start.checked_add(count));
-        match (start, end) {
-            (Some(start), Some(end)) if end <= CELLS => {
-                self.cell = end;
-                Ok(start)
-            }
-            _ => Err(Problem::WorldFull),
-        }
+            .ok_or(Problem::WorldFull)?;
+        let fits = |(index, &(first, last)): (usize, &(u32, u32))| {
+            let start = first.checked_next_multiple_of(step)?;
+            let end = start.checked_add(count)?;
+            (end <= last).then_some((index, start, end))
+        };
+        let mut rows = self.free_cells.iter().enumerate();
+        let (index, start, end) = rows.find_map(fits).ok_or(Problem::WorldFull)?;
+        let (first, last) = self.free_cells[index];
+        let left = [(first, start), (end, last)].into_iter();
+        let left = left.filter(|(first, last)| first < last);
+        self.free_cells.splice(index..=index, left);
+        Ok(start)
     }
 
     pub(crate) fn label(&mut self) -> Result<u32, Problem> {

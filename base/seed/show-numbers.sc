@@ -5,7 +5,7 @@
 -- Shows that the levels 5 and 6 work: prints every number of the program on a
 -- line of its own.
 
-call start_reading
+call load_file
 loop {
   call ignore
   leave done

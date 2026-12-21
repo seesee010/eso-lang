@@ -18,13 +18,18 @@ const INSTRUCTION: u32 = 8 + 3 * 32;
 
 /// The instructions of the core that can be used by name, and how many cells
 /// they take. Labels, jumps and calls are written with `if`, `loop` and `call`.
-const INSTRUCTIONS: [(&str, char, usize); 6] = [
+const INSTRUCTIONS: [(&str, char, usize); 11] = [
     ("nand", 'n', 3),
     ("load", 'r', 2),
     ("store", 'w', 2),
     ("input", 'i', 1),
     ("output", 'o', 1),
     ("quit", 'q', 1),
+    ("open", 'f', 3),
+    ("close", 'z', 0),
+    ("append", 'a', 1),
+    ("define", 'd', 1),
+    ("run", 'c', 1),
 ];
 
 pub(crate) fn compile(program: &[Statement]) -> Result<String, Error> {
@@ -121,6 +126,10 @@ impl Compiler {
             Action::Const(name, value) => {
                 let value = self.number(value).map_err(at)?;
                 self.define(name, Value::Number(value)).map_err(at)
+            }
+            Action::ConstProc(name, proc) => {
+                let number = self.proc(proc, place).map_err(at)?.number;
+                self.define(name, Value::Number(number)).map_err(at)
             }
             Action::Cells(name, count, value) => {
                 self.cells(name, count.as_ref(), value.as_ref()).map_err(at)
