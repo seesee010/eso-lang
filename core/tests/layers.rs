@@ -362,6 +362,37 @@ fn j_reaches_the_same_or_a_higher_layer() {
 }
 
 #[test]
+fn j_of_main_does_not_reach_base() {
+    let mut seed = Seed::new();
+    seed.define(1, "l5;z;e;").run(format!("g{BORDER};"));
+    seed.define(2, format!("j{ONE},5;e;")).run("c2;");
+    run(&seed).fails("layer 1 tried to jump into layer 0 (5)");
+}
+
+#[test]
+fn j_goes_from_one_library_to_a_higher_one_only() {
+    for (from, to) in [(2, 3), (3, 2)] {
+        let mut seed = Seed::after_boot();
+        for layer in [2, 3] {
+            let code = if layer == to {
+                format!("l5;o{A};e;")
+            } else {
+                "e;".into()
+            };
+            let jump = format!("j{ONE},5;e;");
+            library(&mut seed, &[(layer, &code), (layer + 2, &jump)]);
+        }
+        seed.run(format!("c{};e;", from + 2));
+        let outcome = run(&seed);
+        if from < to {
+            outcome.prints("A");
+        } else {
+            outcome.fails("layer 3 tried to jump into layer 2 (5)");
+        }
+    }
+}
+
+#[test]
 fn j_into_a_lower_layer_matters_only_when_taken() {
     let mut seed = Seed::new();
     seed.define(1, format!("l5;o{B};e;"))

@@ -107,3 +107,24 @@ impl Files {
         self.stack.last().map(|file| file.layer)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::{env, fs, process};
+
+    use super::*;
+
+    #[test]
+    fn the_end_of_a_file_is_final() {
+        let path = env::temp_dir().join(format!("eso-core-end-{}", process::id()));
+        let mut writer = File::create(&path).unwrap();
+        writer.write_all(b"a").unwrap();
+        let mut files = Files::new(File::open(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+        assert_eq!(files.next_byte(), Ok(Some(b'a')));
+        assert_eq!(files.next_byte(), Ok(None));
+        writer.write_all(b"b").unwrap();
+        assert_eq!(files.next_byte(), Ok(None));
+    }
+}

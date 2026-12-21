@@ -34,7 +34,8 @@ static inline void eso_fail(const char *what, uint32_t n) {
     exit(1);
 }
 
-/* Every program ends here, so that lost output does not go unnoticed. */
+/* The generator has to end every program with this and not with `return`, or
+ * lost output goes unnoticed. Until then a write error stops nothing. */
 static inline void eso_end(int code) {
     if (ferror(stdout) || fflush(stdout)) eso_fail("can not write", 0);
     exit(code);

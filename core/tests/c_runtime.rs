@@ -514,14 +514,16 @@ fn the_end_gives_the_exit_code() {
     }
 }
 
-/// Once lost at the last flush, once long before it.
+/// Once lost at the last flush, once long before it. Without a buffer the last
+/// flush has nothing to do and succeeds.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_end_notices_lost_output() {
-    for count in [1, 1_000_000] {
+    for buffer in ["_IOFBF", "_IONBF"] {
         let main = format!(
             "int main(void) {{\n\
-             \x20 for (long i = 0; i < {count}; i++) (void)putchar('A');\n\
+             \x20 (void)setvbuf(stdout, NULL, {buffer}, BUFSIZ);\n\
+             \x20 (void)putchar('A');\n\
              \x20 eso_end(0);\n\
              }}\n"
         );
@@ -619,7 +621,7 @@ fn generated(ops: &[Op]) -> String {
         };
         text
     });
-    format!("int main(void) {{\n{body}  return 0;\n}}\n")
+    format!("int main(void) {{\n{body}  eso_end(0);\n}}\n")
 }
 
 /// Runs in the core. The main program is the file that `i` reads from.

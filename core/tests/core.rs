@@ -264,7 +264,14 @@ fn o_fails_when_the_last_flush_fails() {
     zero.run(format!("o{A};q{FREE};"));
     let mut end = Seed::new();
     end.run(format!("o{A};e;"));
-    for seed in [zero, end] {
+    // Two errors: the one that stopped the program counts.
+    let mut both = Seed::new();
+    both.run(format!("o{A};c3;"));
+    for (seed, message) in [
+        (zero, "can not write (0)"),
+        (end, "can not write (0)"),
+        (both, "is not defined (3)"),
+    ] {
         let world = World::new();
         world.file("base.seed", seed.text()).file("main.eso", "");
         let full = std::fs::File::options()
@@ -280,7 +287,7 @@ fn o_fails_when_the_last_flush_fails() {
             .unwrap();
         assert_eq!(
             stderr_and_code(&mut child),
-            ("error: can not write (0)\n".into(), Some(1))
+            (format!("error: {message}\n"), Some(1))
         );
     }
 }
