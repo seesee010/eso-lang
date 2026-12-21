@@ -8,7 +8,7 @@ use std::io::{BufReader, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-use crate::{BASE, Error, Layer, MAIN, MAX_FILES};
+use crate::{Error, Layer, MAX_FILES};
 
 /// Opens a file for reading, or gives `None` if that is not possible.
 ///
@@ -39,9 +39,9 @@ impl Files {
     pub fn new(program: File) -> Self {
         let mut files = Self {
             stack: Vec::with_capacity(MAX_FILES),
-            last_layer: MAIN,
+            last_layer: Layer::MAIN,
         };
-        files.push(program, MAIN);
+        files.push(program, Layer::MAIN);
         files
     }
 
@@ -72,9 +72,9 @@ impl Files {
         }
         let layer = match (is_code, booting) {
             (false, _) => acting,
-            (true, true) => BASE,
+            (true, true) => Layer::BASE,
             (true, false) => {
-                self.last_layer = self.last_layer.checked_add(1).ok_or(Error::TooManyLayers)?;
+                self.last_layer = self.last_layer.next().ok_or(Error::TooManyLayers)?;
                 self.last_layer
             }
         };

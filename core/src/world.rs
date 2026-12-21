@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::{BASE, CELLS, Error, Layer, MAX_NAME};
+use crate::{CELLS, Error, Layer, MAX_NAME};
 
 /// The cells and the border below which only base may write.
 ///
@@ -82,7 +82,7 @@ impl World {
             .get_mut(at as usize..)
             .and_then(|cells| cells.first_chunk_mut())
             .ok_or_else(|| outside(at))?;
-        if at < self.border && own != BASE {
+        if at < self.border && own != Layer::BASE {
             return Err(Error::BelongsToBase(at));
         }
         Ok(cells)
@@ -131,7 +131,7 @@ mod tests {
     fn numbers_have_the_lowest_bit_first() {
         let mut world = World::new();
         for at in [100, 109, 131] {
-            world.set_bit(BASE, at, 1).unwrap();
+            world.set_bit(Layer::BASE, at, 1).unwrap();
         }
         assert_eq!(world.number(100), Ok(1 | 1 << 9 | 1 << 31));
     }
@@ -154,9 +154,12 @@ mod tests {
     fn border_stops_everyone_but_base() {
         let mut world = World::new();
         world.set_border(100);
-        assert_eq!(world.set_bit(1, 99, 1), Err(Error::BelongsToBase(99)));
-        assert_eq!(world.set_bit(1, 100, 1), Ok(()));
-        assert_eq!(world.set_bit(BASE, 99, 1), Ok(()));
+        assert_eq!(
+            world.set_bit(Layer::MAIN, 99, 1),
+            Err(Error::BelongsToBase(99))
+        );
+        assert_eq!(world.set_bit(Layer::MAIN, 100, 1), Ok(()));
+        assert_eq!(world.set_bit(Layer::BASE, 99, 1), Ok(()));
         assert_eq!(world.bit(99), Ok(1));
     }
 }

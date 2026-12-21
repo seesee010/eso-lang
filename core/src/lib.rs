@@ -6,17 +6,20 @@
 //!
 //! `README.md` next to this crate is the contract. The machine reads a seed
 //! (`seed`), keeps its cells in `world`, its open files in `files`, and runs
-//! in `machine`. Everything that can go wrong is one variant of [`Error`].
+//! in `machine`. Who may do what depends on the [`Layer`] of the code.
+//! Everything that can go wrong is one variant of [`Error`].
 
 mod error;
 mod files;
 mod instruction;
+mod layer;
 mod machine;
 mod seed;
 mod world;
 
 pub use error::Error;
 pub use files::open_file;
+pub use layer::Layer;
 pub use machine::Machine;
 
 /// Number of cells in the world.
@@ -33,11 +36,3 @@ pub const MAX_CALLS: usize = 4096;
 pub const MAX_FILES: usize = 64;
 /// Longest file name in bytes that `f` tries to open.
 pub const MAX_NAME: usize = 255;
-
-/// How many rights code has. 0 is base, 1 the main program, 2 and up are
-/// libraries. Higher means fewer rights.
-pub type Layer = u8;
-/// The layer of base.
-pub const BASE: Layer = 0;
-/// The layer of the main program.
-pub const MAIN: Layer = 1;

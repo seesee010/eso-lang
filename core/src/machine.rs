@@ -9,7 +9,7 @@ use crate::files::Files;
 use crate::instruction::{Instruction, Op};
 use crate::seed::Seed;
 use crate::world::World;
-use crate::{BASE, Error, Layer, MAIN, MAX_CALLS, MAX_CODE, MAX_DEFINITIONS, MAX_LABELS};
+use crate::{Error, Layer, MAX_CALLS, MAX_CODE, MAX_DEFINITIONS, MAX_LABELS};
 
 #[derive(Clone, Copy)]
 struct Definition {
@@ -56,7 +56,7 @@ impl<W: Write> Machine<W> {
             code: Vec::new(),
             labels: vec![None; MAX_LABELS],
             definitions: vec![None; MAX_DEFINITIONS],
-            runs_on: BASE,
+            runs_on: Layer::BASE,
             calls: Vec::new(),
             files: Files::new(program),
             booting: true,
@@ -148,14 +148,16 @@ impl<W: Write> Machine<W> {
     /// open with layer 1: base defines itself before it reads that file.
     fn acting_layer(&self, own: Layer) -> Layer {
         if self.booting {
-            return BASE;
+            return Layer::BASE;
         }
-        let file = self.files.top_layer().unwrap_or(BASE);
+        let file = self.files.top_layer().unwrap_or(Layer::BASE);
         own.max(file).max(self.highest_caller())
     }
 
     fn highest_caller(&self) -> Layer {
-        self.calls.last().map_or(BASE, |call| call.highest_layer)
+        self.calls
+            .last()
+            .map_or(Layer::BASE, |call| call.highest_layer)
     }
 
     fn kept_files(&self) -> usize {
@@ -167,7 +169,7 @@ impl<W: Write> Machine<W> {
     #[inline(never)]
     fn close(&mut self, own: Layer) -> Result<(), Error> {
         let kept = self.kept_files();
-        if own != BASE || (kept > 0 && self.files.count() <= kept) {
+        if own != Layer::BASE || (kept > 0 && self.files.count() <= kept) {
             return Err(Error::CloseNotAllowed(own.max(self.highest_caller())));
         }
         self.files.close()
@@ -176,7 +178,7 @@ impl<W: Write> Machine<W> {
     #[inline(never)]
     fn move_border(&mut self, own: Layer, border: u32) -> Result<(), Error> {
         let layer = own.max(self.highest_caller());
-        if layer != BASE {
+        if layer != Layer::BASE {
             return Err(Error::BorderNotAllowed(layer));
         }
         self.world.set_border(border);
@@ -206,7 +208,7 @@ impl<W: Write> Machine<W> {
             return Err(Error::TooDeep);
         }
         let highest_layer = own.max(self.highest_caller());
-        let kept_files = if own == BASE {
+        let kept_files = if own == Layer::BASE {
             self.kept_files()
         } else {
             self.files.count()
@@ -290,7 +292,7 @@ impl<W: Write> Machine<W> {
             *label = Some(self.code.len());
         }
         self.runs_on = match instruction.op {
-            Op::Return | Op::Quit => BASE,
+            Op::Return | Op::Quit => Layer::BASE,
             _ => instruction.layer,
         };
         self.code.push(instruction);
@@ -326,7 +328,7 @@ impl<W: Write> Machine<W> {
             .get_mut(k as usize)
             .and_then(Option::as_mut)
             .ok_or(Error::NothingToLock(k))?;
-        if acting > MAIN && acting != definition.owner {
+        if acting > Layer::MAIN && acting != definition.owner {
             return Err(Error::NotYoursToLock(k));
         }
         definition.locked = true;
@@ -352,32 +354,41 @@ mod tests {
     #[test]
     fn booting_acts_as_base_even_with_main_open() {
         let machine = machine(b"");
-        assert_eq!(machine.files.top_layer(), Some(MAIN));
-        assert_eq!(machine.acting_layer(BASE), BASE);
+        assert_eq!(machine.files.top_layer(), Some(Layer::MAIN));
+        assert_eq!(machine.acting_layer(Layer::BASE), Layer::BASE);
     }
 
     #[test]
     fn after_boot_the_highest_layer_counts() {
         let mut machine = machine(b"");
-        machine.files.open(b"/dev/null", true, true, BASE).unwrap();
+        machine
+            .files
+            .open(b"/dev/null", true, true, Layer::BASE)
+            .unwrap();
         machine.booting = false;
         // The file from the boot phase stays base and hides main below it.
-        assert_eq!(machine.acting_layer(BASE), BASE);
+        assert_eq!(machine.acting_layer(Layer::BASE), Layer::BASE);
         machine.files.close().unwrap();
-        assert_eq!(machine.acting_layer(BASE), MAIN);
+        assert_eq!(machine.acting_layer(Layer::BASE), Layer::MAIN);
 
-        machine.files.open(b"/dev/null", true, false, MAIN).unwrap();
-        machine.files.open(b"/dev/null", false, false, 2).unwrap();
-        assert_eq!(machine.acting_layer(BASE), 2);
-        assert_eq!(machine.acting_layer(7), 7);
+        machine
+            .files
+            .open(b"/dev/null", true, false, Layer::MAIN)
+            .unwrap();
+        machine
+            .files
+            .open(b"/dev/null", false, false, Layer(2))
+            .unwrap();
+        assert_eq!(machine.acting_layer(Layer::BASE), Layer(2));
+        assert_eq!(machine.acting_layer(Layer(7)), Layer(7));
 
         // Base in between does not hide the library that called it.
-        machine.push_call(5, 0).unwrap();
-        machine.push_call(BASE, 0).unwrap();
-        assert_eq!(machine.acting_layer(BASE), 5);
+        machine.push_call(Layer(5), 0).unwrap();
+        machine.push_call(Layer::BASE, 0).unwrap();
+        assert_eq!(machine.acting_layer(Layer::BASE), Layer(5));
         // Neither does a caller with more rights.
-        machine.push_call(3, 0).unwrap();
-        assert_eq!(machine.acting_layer(BASE), 5);
+        machine.push_call(Layer(3), 0).unwrap();
+        assert_eq!(machine.acting_layer(Layer::BASE), Layer(5));
     }
 
     #[test]
@@ -385,8 +396,8 @@ mod tests {
         let mut machine = machine(b"");
         machine.booting = false;
         machine.files.close().unwrap();
-        assert_eq!(machine.acting_layer(BASE), BASE);
-        assert_eq!(machine.acting_layer(3), 3);
+        assert_eq!(machine.acting_layer(Layer::BASE), Layer::BASE);
+        assert_eq!(machine.acting_layer(Layer(3)), Layer(3));
     }
 
     #[test]

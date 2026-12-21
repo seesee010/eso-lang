@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use crate::instruction::{Instruction, Op};
-use crate::{BASE, Error};
+use crate::{Error, Layer};
 
 /// Reads seed text one instruction at a time, so the first problem in the
 /// file is also the one that gets reported.
@@ -49,7 +49,7 @@ impl<'a> Seed<'a> {
         let expected = op.operand_count().unwrap_or(count);
         (count == expected).then_some(Instruction {
             op,
-            layer: BASE,
+            layer: Layer::BASE,
             operands,
         })
     }
