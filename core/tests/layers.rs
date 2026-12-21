@@ -594,12 +594,59 @@ fn nobody_but_base_closes_files_or_moves_the_border() {
 }
 
 #[test]
-fn base_closes_files_and_moves_the_border_for_others() {
-    // Only the own layer of the instruction counts for `z` and `g`.
+fn base_closes_for_others_what_they_had_opened() {
+    // Like reading a whole file: base opens it, reads and closes.
     let mut seed = Seed::new();
-    seed.define(1, "z;g500;e;").run(format!("g{BORDER};"));
-    library(&mut seed, &[(2, "c1;n500,0,0;e;")]);
+    let name = seed.fresh(40);
+    seed.bytes(name, b"data");
+    seed.define(1, format!("f{name},{FREE},0;i{FREE};o{FREE};z;e;"))
+        .run(format!("g{BORDER};"));
+    library(&mut seed, &[(2, "c1;c1;e;")]);
+    seed.define(3, "c2;c1;e;");
     seed.open_code("other");
-    seed.run("c2;").show(500).run(format!("i{FREE};o{FREE};e;"));
-    world().run_main(&seed, b"M").prints("1M");
+    // For main, for a library, and for a library that main calls.
+    seed.run(format!("c2;c3;z;i{FREE};o{FREE};e;"));
+    let world = world();
+    world.file("data", "D");
+    world.run_main(&seed, b"M").prints("DDDDDM");
+}
+
+#[test]
+fn base_imports_a_file_for_a_caller() {
+    // Code of main lets base open a library, use its word and close it.
+    let mut seed = Seed::new();
+    let name = seed.fresh(32);
+    seed.bytes(name, b"lib");
+    let routine = format!("f{name},{FREE},{ONE};c9;z;e;");
+    seed.define(1, routine)
+        .define(9, format!("o{A};e;"))
+        .run(format!("g{BORDER};"));
+    seed.define(2, "c1;e;")
+        .run(format!("c2;i{FREE};o{FREE};e;"));
+    world().run_main(&seed, b"M").prints("AM");
+}
+
+#[test]
+fn base_does_not_close_what_was_open_before_the_call() {
+    for (caller, layer) in [("main", 1), ("lib", 2)] {
+        let mut seed = Seed::new();
+        // Through a second base routine, so that base is the nearest caller.
+        seed.define(1, "z;e;")
+            .define(3, "c1;e;")
+            .run(format!("g{BORDER};"));
+        if caller == "lib" {
+            seed.open_code("lib");
+        }
+        seed.define(2, "c3;e;").run("c2;");
+        is_layer(&seed, layer);
+    }
+}
+
+#[test]
+fn base_does_not_move_the_border_for_others() {
+    let mut seed = Seed::new();
+    seed.define(1, "g500;e;").run(format!("g{BORDER};c1;"));
+    library(&mut seed, &[(2, "c1;e;")]);
+    seed.run("c2;");
+    run(&seed).fails("layer 2 tried to move the border, only base may");
 }

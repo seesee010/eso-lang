@@ -99,6 +99,10 @@ impl Files {
         Ok(byte)
     }
 
+    pub fn count(&self) -> usize {
+        self.stack.len()
+    }
+
     pub fn top_layer(&self) -> Option<Layer> {
         self.stack.last().map(|file| file.layer)
     }

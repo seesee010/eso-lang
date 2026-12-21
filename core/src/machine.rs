@@ -23,6 +23,9 @@ struct Call {
     /// The highest layer of all `c` instructions on the stack up to here.
     /// Kept in every call so that nobody has to walk the stack for it.
     highest_layer: Layer,
+    /// How many files were open at the last call by code that is not base, or
+    /// 0. Nobody up to here may close those.
+    kept_files: usize,
 }
 
 /// The whole machine. Output goes to `W`, which should be buffered.
@@ -111,12 +114,7 @@ impl<W: Write> Machine<W> {
                         .map_err(|_| Error::CannotWrite)?;
                 }
                 Op::Open => self.open(own, a, b, c)?,
-                Op::Close => {
-                    if own != BASE {
-                        return Err(Error::CloseNotAllowed(own));
-                    }
-                    self.files.close()?;
-                }
+                Op::Close => self.close(own)?,
                 Op::Quit => return self.world.byte(a),
                 Op::Append => self.append_from_cells(own, a)?,
                 Op::Define => self.define(own, a)?,
@@ -130,13 +128,7 @@ impl<W: Write> Machine<W> {
                     None => return Ok(0),
                 },
                 Op::Lock => self.lock(own, a)?,
-                Op::Border => {
-                    if own != BASE {
-                        return Err(Error::BorderNotAllowed(own));
-                    }
-                    self.world.set_border(a);
-                    self.booting = false;
-                }
+                Op::Border => self.move_border(own, a)?,
                 Op::Unknown(byte) => return Err(Error::UnknownOperator(byte)),
             }
         }
@@ -162,6 +154,32 @@ impl<W: Write> Machine<W> {
         self.calls.last().map_or(BASE, |call| call.highest_layer)
     }
 
+    fn kept_files(&self) -> usize {
+        self.calls.last().map_or(0, |call| call.kept_files)
+    }
+
+    /// Closing a code file ends its layer, and whoever is below it counts
+    /// again. So even through base, others only close what was opened for them.
+    #[inline(never)]
+    fn close(&mut self, own: Layer) -> Result<(), Error> {
+        let kept = self.kept_files();
+        if own != BASE || (kept > 0 && self.files.count() <= kept) {
+            return Err(Error::CloseNotAllowed(own.max(self.highest_caller())));
+        }
+        self.files.close()
+    }
+
+    #[inline(never)]
+    fn move_border(&mut self, own: Layer, border: u32) -> Result<(), Error> {
+        let layer = own.max(self.highest_caller());
+        if layer != BASE {
+            return Err(Error::BorderNotAllowed(layer));
+        }
+        self.world.set_border(border);
+        self.booting = false;
+        Ok(())
+    }
+
     /// Where label `k` is, if code with the layer `own` may go there. A jump
     /// leaves no caller behind, so jumping into code with more rights would
     /// lend them to the jumper unseen.
@@ -184,9 +202,15 @@ impl<W: Write> Machine<W> {
             return Err(Error::TooDeep);
         }
         let highest_layer = own.max(self.highest_caller());
+        let kept_files = if own == BASE {
+            self.kept_files()
+        } else {
+            self.files.count()
+        };
         self.calls.push(Call {
             return_to,
             highest_layer,
+            kept_files,
         });
         Ok(())
     }

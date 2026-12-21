@@ -33,7 +33,7 @@ The rest of this file is the contract. Code and tests follow it, not each other.
 | `i d;`     | next byte of the top file into `d..d+7`, then `m[d+8]` = 1 if the file has ended, else 0. At the end the byte is 0. Works any number of times. No open file counts as ended. |
 | `o a;`     | write byte `num(a,8)` to stdout |
 | `f p,d,s;` | open the file whose name starts at cell p (8 cells per byte, ends with a 0 byte). `m[d]` = 1 if it worked, else 0. If `m[s]` is set it is a code file with a layer, else plain data. `m[s]` is read before `m[d]` is written. |
-| `z;`       | close the top file. Only base may. |
+| `z;`       | close the top file. Only base may, and for others only what was opened since they called |
 | `q a;`     | exit with code `num(a,8)` |
 | `l k;`     | label k |
 | `a p;`     | append the instruction stored at `num(p,32)`: op 8 cells (its letter in ASCII), then a, b, c with 32 cells each (104 cells) |
@@ -41,7 +41,7 @@ The rest of this file is the contract. Code and tests follow it, not each other.
 | `c k;`     | call definition k |
 | `e;`       | return to the caller. With no caller: done, exit 0 |
 | `x k;`     | lock definition k, forever |
-| `g k;`     | cells below k belong to base from now on. Only base may. Ends the boot phase. |
+| `g k;`     | cells below k belong to base from now on. Only base may, and not for others. Ends the boot phase. |
 
 Running past the last instruction is also "done, exit 0".
 
@@ -89,6 +89,11 @@ somebody else, even if its own code file was closed long ago.
 - Writes to cells (`n r w i f`) below the border of `g` are allowed only for
   instructions whose **own** layer is 0. The two other layers do not count here,
   because base has to keep books while it works for others.
+- `z` needs own layer 0. If code of another layer is among the callers, the file
+  must also have been opened after the last call by such code. Base can open,
+  read and close a file for a library, but not close the library's code file for
+  it, because then main below it would count.
+- `g` needs own layer 0 and no caller of another layer.
 - `j` taken by an instruction with own layer N reaches only labels whose layer is
   N or higher. A jump leaves no caller behind, so rule 2 could not see it. More
   rights are only reached through `c`.
@@ -109,7 +114,7 @@ code is 1.
 | `error: no such label (k)` | `j` taken to an unknown label |
 | `error: layer N tried to jump into layer M (k)` | `j` taken to label k in code with a lower layer |
 | `error: label already exists (k)` | a second `l k`, in the seed or by `a`. Otherwise a new label could bend the jumps of a locked definition |
-| `error: layer N tried to close a file, only base may` | `z` by an instruction with own layer N > 0 |
+| `error: layer N tried to close a file, only base may` | see `z` above. N is the highest of the instruction's own layer and the callers' |
 | `error: layer N tried to move the border, only base may` | `g`, same rule |
 | `error: there is no file to close` | `z` with no open file |
 | `error: the core does not know this (op)` | unknown operator, as a number |

@@ -302,6 +302,42 @@ fn library_closes_a_file() {
     }
 }
 
+/// Lets a routine of base close files, until only main or nothing at all is left.
+/// The rest of its text would then be compiled with more rights.
+#[test]
+fn library_lets_base_close_files_for_it() {
+    for closes in ["c8;", "c8;c8;"] {
+        for open in ["lib", "data", ""] {
+            let mut seed = Seed::new();
+            let write = seed.stored("n500,0,0;");
+            seed.define(8, "z;e;").run(format!("g{BORDER};"));
+            seed.open_code("lib");
+            seed.define(9, format!("{closes}e;"));
+            // While the file is open, with data on top, or after it was closed.
+            match open {
+                "lib" => {}
+                "data" => _ = seed.open_data("data"),
+                _ => _ = seed.run("z;"),
+            }
+            seed.run(format!("c9;d20;a{write};c20;"));
+            run(&seed).fails("layer 2 tried to close a file, only base may");
+        }
+    }
+}
+
+/// Library 3 uses a word of library 2 to get rid of its own code file.
+#[test]
+fn two_libraries_close_a_file_together() {
+    let mut seed = Seed::new();
+    seed.define(1, "e;")
+        .define(8, "z;e;")
+        .run(format!("g{BORDER};"));
+    library(&mut seed, &[(9, "c8;e;")]);
+    seed.open_code("lib");
+    seed.define(10, "c9;e;").run("c10;x1;");
+    run(&seed).fails("layer 3 tried to close a file, only base may");
+}
+
 /// Moves the border down to write below it, or up to take cells from others.
 #[test]
 fn library_moves_the_border() {
