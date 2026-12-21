@@ -1,0 +1,35 @@
+-- This Source Code Form is subject to the terms of the Mozilla Public
+-- License, v. 2.0. If a copy of the MPL was not distributed with this
+-- file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+-- Level 8: the symbols everybody knows. Up to here nothing has a meaning except
+-- `:=>`, brackets, `$holes`, `#`, numbers, and the words after `!cc>`.
+
+$&x <~ $v..                    :=> !cc> assign
+^ $x..                         :=> !cc> give
+!> $x..                        :=> !cc> print
+$x.$i z 100                    :=> !cc> bit
+@> $&i : $a .. $b.. $body      :=> !cc> count
+$a !& $b z 60                  :=> !cc> nand
+
+-- Logic, all of it from `!&`. For larger types it works bit by bit.
+~$a           :=> ^ $a !& $a
+$a & $b z 60  :=> ^ ~($a !& $b)
+$a >< $b z 59 :=> ^ ($a !& $b) & ($a | $b)
+$a | $b z 58  :=> ^ ~$a !& ~$b
+
+<bit> :=> [1] { }
+
+<int> :=> [32] {
+  $a + $b z 80 :=> {
+    carry <~ <bit>
+    sum   <~ <int>
+    @> i : 0..31 {
+      sum.i <~ $a.i >< $b.i >< carry
+      carry <~ ($a.i & $b.i) | (carry & ($a.i >< $b.i))
+    }
+    ^ sum
+  }
+  -$a          :=> ^ ~$a + 1
+  $a - $b z 80 :=> ^ $a + (-$b)
+}
