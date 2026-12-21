@@ -350,3 +350,236 @@ fn j_into_a_lower_layer_matters_only_when_taken() {
     seed.run("c9;e;");
     run(&seed).prints("A");
 }
+
+// Owners and locks
+
+#[test]
+fn main_locks_everything() {
+    for k in [1, 2, 3] {
+        let mut seed = Seed::new();
+        seed.define(1, "e;").run(format!("g{BORDER};"));
+        library(&mut seed, &[(2, "e;")]);
+        seed.define(3, "e;")
+            .define(4, "x1;x2;x3;e;")
+            .run(format!("c4;o{A};d{k};"));
+        run(&seed).prints_and_fails("A", &format!("can not change ({k})"));
+    }
+}
+
+#[test]
+fn base_locks_everything_while_no_library_is_involved() {
+    for k in [1, 2, 3] {
+        let mut seed = Seed::new();
+        seed.define(1, "e;").run(format!("g{BORDER};"));
+        library(&mut seed, &[(2, "e;")]);
+        seed.define(3, "e;").run(format!("x1;x2;x3;o{A};d{k};"));
+        run(&seed).prints_and_fails("A", &format!("can not change ({k})"));
+    }
+}
+
+#[test]
+fn a_library_locks_its_own() {
+    let mut seed = Seed::after_boot();
+    seed.open_code("lib");
+    seed.define(1, "e;")
+        .define(2, "x1;x1;e;")
+        .run(format!("c2;o{A};d1;"));
+    run(&seed).prints_and_fails("A", "can not change (1)");
+}
+
+#[test]
+fn a_library_does_not_lock_what_belongs_to_others() {
+    // 1 is base's, 2 main's, 3 layer 2's, 4 its own, 7 layer 4's.
+    let seed = |k: u32| {
+        let mut seed = Seed::new();
+        seed.define(1, "e;").run(format!("g{BORDER};"));
+        seed.define(2, "e;");
+        library(&mut seed, &[(3, "e;")]);
+        library(&mut seed, &[(4, "e;"), (5, &format!("x{k};e;"))]);
+        library(&mut seed, &[(7, "e;")]);
+        seed.run(format!("c5;o{A};e;"));
+        seed
+    };
+    for k in [1, 2, 3, 7] {
+        run(&seed(k)).fails(&format!("not yours to lock ({k})"));
+    }
+    run(&seed(4)).prints("A");
+    run(&seed(6)).fails("nothing to lock (6)");
+}
+
+#[test]
+fn a_locked_definition_is_locked_for_everybody() {
+    // Locked by main, changed by base in the seed, by main and by a library.
+    let seed = |change: &str| {
+        let mut seed = Seed::after_boot();
+        seed.define(1, "e;").define(2, "x1;e;").define(3, "d1;e;");
+        library(&mut seed, &[(4, "d1;e;")]);
+        seed.run(format!("c2;o{A};{change}"));
+        seed
+    };
+    for change in ["d1;", "c3;", "c4;"] {
+        run(&seed(change)).prints_and_fails("A", "can not change (1)");
+    }
+}
+
+#[test]
+fn anyone_redefines_what_is_not_locked() {
+    // 1 is base's, 2 main's, 3 layer 2's. Layer 3 replaces all of them.
+    let mut seed = Seed::new();
+    seed.define(1, format!("o{A};e;"))
+        .run(format!("g{BORDER};"))
+        .define(2, format!("o{B};e;"));
+    library(&mut seed, &[(3, &format!("o{C};e;"))]);
+    let replaced = format!("o{D};e;");
+    let all = "c1;c2;c3;";
+    seed.run(all);
+    library(&mut seed, &[(1, &replaced), (2, &replaced), (3, &replaced)]);
+    seed.run(all).run("e;");
+    run(&seed).prints("ABCDDD");
+}
+
+#[test]
+fn the_owner_stays_when_somebody_else_redefines() {
+    // Main's definition, replaced by a library that then tries to lock it.
+    let mut seed = Seed::after_boot();
+    seed.define(1, "e;");
+    library(&mut seed, &[(1, "e;"), (2, "x1;e;")]);
+    seed.run("c2;");
+    run(&seed).fails("not yours to lock (1)");
+
+    // The library's definition, replaced by main and by another library.
+    let mut seed = Seed::after_boot();
+    library(&mut seed, &[(1, "e;"), (2, "x1;e;")]);
+    seed.define(1, "e;");
+    library(&mut seed, &[(1, "e;"), (3, "x1;e;")]);
+    let start = seed.text().to_owned();
+    seed.run(format!("c2;o{A};e;"));
+    run(&seed).prints("A");
+    world()
+        .run_bytes(format!("{start}c3;").as_bytes(), b"")
+        .fails("not yours to lock (1)");
+}
+
+// The border
+
+/// Code that writes cell `at`, once with each instruction that can write.
+fn writes(seed: &mut Seed, at: u32) -> [String; 5] {
+    let one = seed.pointer(ONE);
+    let to = seed.pointer(at);
+    let name = seed.fresh(40);
+    seed.bytes(name, b"data");
+    [
+        format!("n{at},0,0;e;"),
+        format!("r{at},{one};e;"),
+        format!("w{to},{ONE};e;"),
+        format!("i{at};e;"),
+        format!("f{name},{at},0;e;"),
+    ]
+}
+
+#[test]
+fn main_and_libraries_write_from_the_border_on() {
+    for index in 0..5 {
+        for main in [true, false] {
+            let mut seed = Seed::after_boot();
+            let code = &writes(&mut seed, BORDER)[index];
+            if main {
+                seed.define(1, code);
+            } else {
+                library(&mut seed, &[(1, code)]);
+            }
+            seed.run(format!("c1;o{A};e;"));
+            run(&seed).prints("A");
+        }
+    }
+}
+
+#[test]
+fn main_does_not_write_below_the_border() {
+    for at in [BORDER - 1, 0] {
+        for index in 0..5 {
+            let mut seed = Seed::after_boot();
+            let code = &writes(&mut seed, at)[index];
+            seed.define(1, code).run("c1;");
+            run(&seed).fails(&format!("this memory belongs to base ({at})"));
+        }
+    }
+}
+
+#[test]
+fn everyone_reads_below_the_border() {
+    // Pointers, a name, an instruction and a letter, all of them base's.
+    let mut seed = Seed::new();
+    let (name, target, letter, code, source) = (300, 400, 440, 480, 600);
+    seed.bytes(name, b"data")
+        .number(target, FREE, 32)
+        .number(letter, u32::from('X'), 8)
+        .store(700, &format!("o{A};"))
+        .number(code, 700, 32)
+        .number(source, ONE, 32)
+        .run(format!("g{BORDER};"));
+    let (bit, byte) = (FREE + 1, FREE + 10);
+    library(
+        &mut seed,
+        &[(
+            1,
+            &format!(
+                "n{bit},{ONE},0;r{bit},{source};w{target},{ONE};j{ONE},1;l1;\
+                 f{name},{bit},0;i{byte};o{byte};o{letter};a{code};e;"
+            ),
+        )],
+    );
+    seed.run("c1;").show(FREE).run("e;");
+    run(&seed).prints("DX1");
+}
+
+#[test]
+fn base_writes_below_the_border_while_it_works_for_others() {
+    // Called by a library, and with a library open on top.
+    let mut seed = Seed::new();
+    let codes = writes(&mut seed, 500);
+    for (k, code) in (10..).zip(&codes) {
+        seed.define(k, code);
+    }
+    seed.run(format!("g{BORDER};"));
+    library(&mut seed, &[(1, "c10;c11;c12;c13;c14;e;")]);
+    seed.open_code("lib");
+    seed.run(format!("c1;o{A};"));
+    run(&seed).prints("A");
+}
+
+#[test]
+fn base_moves_the_border_up_and_down_again() {
+    let seed = |border: u32, at: u32| {
+        let mut seed = Seed::after_boot();
+        library(&mut seed, &[(1, &format!("n{at},0,0;e;"))]);
+        seed.run(format!("g{border};c1;o{A};e;"));
+        seed
+    };
+    run(&seed(5000, 5000)).prints("A");
+    run(&seed(5000, 4999)).fails("this memory belongs to base (4999)");
+    run(&seed(500, 500)).prints("A");
+    run(&seed(500, 499)).fails("this memory belongs to base (499)");
+    run(&seed(0, 0)).prints("A");
+    run(&seed(CELLS, LAST)).fails(&format!("this memory belongs to base ({LAST})"));
+}
+
+#[test]
+fn nobody_but_base_closes_files_or_moves_the_border() {
+    for (code, what) in [("z;", "close a file"), ("g0;", "move the border")] {
+        let mut seed = Seed::after_boot();
+        seed.define(1, code).run("c1;");
+        run(&seed).fails(&format!("layer 1 tried to {what}, only base may"));
+    }
+}
+
+#[test]
+fn base_closes_files_and_moves_the_border_for_others() {
+    // Only the own layer of the instruction counts for `z` and `g`.
+    let mut seed = Seed::new();
+    seed.define(1, "z;g500;e;").run(format!("g{BORDER};"));
+    library(&mut seed, &[(2, "c1;n500,0,0;e;")]);
+    seed.open_code("other");
+    seed.run("c2;").show(500).run(format!("i{FREE};o{FREE};e;"));
+    world().run_main(&seed, b"M").prints("1M");
+}
