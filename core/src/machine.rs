@@ -1,0 +1,349 @@
+use std::fs::File;
+use std::io::Write;
+
+use crate::input::Files;
+use crate::instruction::{Instruction, Op};
+use crate::seed::Seed;
+use crate::world::World;
+use crate::{BASE, Error, Layer, MAIN, MAX_CALLS, MAX_CODE, MAX_DEFINITIONS, MAX_LABELS};
+
+#[derive(Clone, Copy)]
+struct Definition {
+    start: usize,
+    owner: Layer,
+    locked: bool,
+}
+
+struct Call {
+    return_to: usize,
+    /// The highest layer of all `c` instructions on the stack up to here.
+    /// Kept in every call so that nobody has to walk the stack for it.
+    highest_layer: Layer,
+}
+
+/// The whole machine. Output goes to `W`, which should be buffered.
+pub struct Machine<W> {
+    world: World,
+    code: Vec<Instruction>,
+    /// Index of the `l` instruction for each label.
+    labels: Vec<Option<usize>>,
+    definitions: Vec<Option<Definition>>,
+    calls: Vec<Call>,
+    files: Files,
+    /// True until the first `g`.
+    booting: bool,
+    output: W,
+}
+
+impl<W: Write> Machine<W> {
+    /// Loads the seed text. `program` becomes the bottom of the file stack.
+    ///
+    /// # Errors
+    /// If the seed is broken, too long, or its labels clash.
+    pub fn new(seed: &[u8], program: File, output: W) -> Result<Self, Error> {
+        let mut machine = Self {
+            world: World::new(),
+            code: Vec::new(),
+            labels: vec![None; MAX_LABELS],
+            definitions: vec![None; MAX_DEFINITIONS],
+            calls: Vec::new(),
+            files: Files::new(program),
+            booting: true,
+            output,
+        };
+        for instruction in Seed::new(seed) {
+            machine.append(instruction?)?;
+        }
+        Ok(machine)
+    }
+
+    /// Runs to the end and gives the exit code. The output is flushed in any
+    /// case.
+    ///
+    /// # Errors
+    /// The first thing that went wrong.
+    pub fn run(mut self) -> Result<u8, Error> {
+        let result = self.execute();
+        let flushed = self.output.flush().map_err(|_| Error::CannotWrite);
+        // If both failed, the earlier error is the one worth telling.
+        result.and_then(|code| flushed.map(|()| code))
+    }
+
+    #[inline(never)]
+    fn execute(&mut self) -> Result<u8, Error> {
+        let mut position = 0;
+        while let Some(&instruction) = self.code.get(position) {
+            let Instruction {
+                op,
+                layer: own,
+                operands: [a, b, c],
+            } = instruction;
+            position += 1;
+            match op {
+                Op::Nand => {
+                    let bit = 1 ^ (self.world.bit(b)? & self.world.bit(c)?);
+                    self.world.set_bit(own, a, bit)?;
+                }
+                Op::Jump => {
+                    if self.world.bit(a)? == 1 {
+                        position = self.jump_target(own, b)?;
+                    }
+                }
+                Op::Label => {}
+                Op::ReadPointer => {
+                    let bit = self.world.bit(self.world.number(b)?)?;
+                    self.world.set_bit(own, a, bit)?;
+                }
+                Op::WritePointer => {
+                    let at = self.world.number(a)?;
+                    let bit = self.world.bit(b)?;
+                    self.world.set_bit(own, at, bit)?;
+                }
+                Op::Input => self.input(own, a)?,
+                Op::Output => {
+                    let byte = self.world.byte(a)?;
+                    self.output
+                        .write_all(&[byte])
+                        .map_err(|_| Error::CannotWrite)?;
+                }
+                Op::Open => self.open(own, a, b, c)?,
+                Op::Close => {
+                    if own != BASE {
+                        return Err(Error::CloseNotAllowed(own));
+                    }
+                    self.files.close()?;
+                }
+                Op::Quit => return self.world.byte(a),
+                Op::Append => self.append_from_cells(own, a)?,
+                Op::Define => self.define(own, a)?,
+                Op::Call => {
+                    let definition = entry(&self.definitions, a).ok_or(Error::NotDefined(a))?;
+                    self.push_call(own, position)?;
+                    position = definition.start;
+                }
+                Op::Return => match self.calls.pop() {
+                    Some(call) => position = call.return_to,
+                    None => return Ok(0),
+                },
+                Op::Lock => self.lock(own, a)?,
+                Op::Border => {
+                    if own != BASE {
+                        return Err(Error::BorderNotAllowed(own));
+                    }
+                    self.world.set_border(a);
+                    self.booting = false;
+                }
+                Op::Unknown(byte) => return Err(Error::UnknownOperator(byte)),
+            }
+        }
+        Ok(0)
+    }
+
+    /// The layer that `a`, `d` and `x` act with: the highest of the running
+    /// instruction's own, the topmost code file's and those of all callers.
+    /// Base works on behalf of whoever wrote the code it reads or was called
+    /// by, so it must not lend them its own rights. The same goes for main.
+    ///
+    /// While booting this is always base, although the main program is already
+    /// open with layer 1: base defines itself before it reads that file.
+    fn acting_layer(&self, own: Layer) -> Layer {
+        if self.booting {
+            return BASE;
+        }
+        let file = self.files.code_layer().unwrap_or(BASE);
+        own.max(file).max(self.highest_caller())
+    }
+
+    fn highest_caller(&self) -> Layer {
+        self.calls.last().map_or(BASE, |call| call.highest_layer)
+    }
+
+    /// Where label `k` is, if code with the layer `own` may go there. A jump
+    /// leaves no caller behind, so jumping into code with more rights would
+    /// lend them to the jumper unseen.
+    #[inline]
+    fn jump_target(&self, own: Layer, k: u32) -> Result<usize, Error> {
+        let target = entry(&self.labels, k).ok_or(Error::NoSuchLabel(k))?;
+        let layer = self.code[target].layer;
+        if layer < own {
+            return Err(Error::JumpNotAllowed {
+                from: own,
+                to: layer,
+                label: k,
+            });
+        }
+        Ok(target)
+    }
+
+    fn push_call(&mut self, own: Layer, return_to: usize) -> Result<(), Error> {
+        if self.calls.len() >= MAX_CALLS {
+            return Err(Error::TooDeep);
+        }
+        let highest_layer = own.max(self.highest_caller());
+        self.calls.push(Call {
+            return_to,
+            highest_layer,
+        });
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn input(&mut self, own: Layer, at: u32) -> Result<(), Error> {
+        let cells = self.world.writable::<9>(own, at)?;
+        let byte = self.files.next_byte()?;
+        let [bits @ .., ended] = cells;
+        for (index, bit) in bits.iter_mut().enumerate() {
+            *bit = byte.unwrap_or(0) >> index & 1;
+        }
+        *ended = u8::from(byte.is_none());
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn open(&mut self, own: Layer, name: u32, result: u32, kind: u32) -> Result<(), Error> {
+        let name = self.world.name(name)?;
+        let is_code = self.world.bit(kind)? == 1;
+        let [result] = self.world.writable(own, result)?;
+        let opened = match name {
+            Some(name) => self.files.open(&name, is_code, self.booting)?,
+            None => false,
+        };
+        *result = u8::from(opened);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn append_from_cells(&mut self, own: Layer, pointer: u32) -> Result<(), Error> {
+        // The additions can not overflow: each read before them showed that
+        // `at` is in the world.
+        let at = self.world.number(pointer)?;
+        let op = Op::from_byte(self.world.byte(at)?);
+        let operands = [
+            self.world.number(at + 8)?,
+            self.world.number(at + 40)?,
+            self.world.number(at + 72)?,
+        ];
+        self.append(Instruction {
+            op,
+            layer: self.acting_layer(own),
+            operands,
+        })
+    }
+
+    /// The only way into `code`, for the seed and for `a`, so labels are
+    /// always known before anything can jump to them.
+    fn append(&mut self, instruction: Instruction) -> Result<(), Error> {
+        if self.code.len() >= MAX_CODE {
+            return Err(Error::TooMuchCode);
+        }
+        if instruction.op == Op::Label {
+            let [k, ..] = instruction.operands;
+            let label = self
+                .labels
+                .get_mut(k as usize)
+                .ok_or(Error::TooManyLabels(k))?;
+            if label.is_some() {
+                return Err(Error::LabelExists(k));
+            }
+            *label = Some(self.code.len());
+        }
+        self.code.push(instruction);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn define(&mut self, own: Layer, k: u32) -> Result<(), Error> {
+        let acting = self.acting_layer(own);
+        let slot = self
+            .definitions
+            .get_mut(k as usize)
+            .ok_or(Error::TooManyDefinitions(k))?;
+        let owner = match slot {
+            Some(old) if old.locked => return Err(Error::CannotChange(k)),
+            Some(old) => old.owner,
+            None => acting,
+        };
+        *slot = Some(Definition {
+            start: self.code.len(),
+            owner,
+            locked: false,
+        });
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn lock(&mut self, own: Layer, k: u32) -> Result<(), Error> {
+        let acting = self.acting_layer(own);
+        let definition = self
+            .definitions
+            .get_mut(k as usize)
+            .and_then(Option::as_mut)
+            .ok_or(Error::NothingToLock(k))?;
+        if acting > MAIN && acting != definition.owner {
+            return Err(Error::NotYoursToLock(k));
+        }
+        definition.locked = true;
+        Ok(())
+    }
+}
+
+/// Entry `k` of a table. Numbers past its end count as unused.
+#[inline]
+fn entry<T: Copy>(table: &[Option<T>], k: u32) -> Option<T> {
+    table.get(k as usize).copied().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn machine(seed: &[u8]) -> Machine<Vec<u8>> {
+        let program = File::open("/dev/null").expect("/dev/null opens");
+        Machine::new(seed, program, Vec::new()).expect("the seed is fine")
+    }
+
+    #[test]
+    fn booting_acts_as_base_even_with_main_open() {
+        let machine = machine(b"");
+        assert_eq!(machine.files.code_layer(), Some(MAIN));
+        assert_eq!(machine.acting_layer(BASE), BASE);
+    }
+
+    #[test]
+    fn after_boot_the_highest_layer_counts() {
+        let mut machine = machine(b"");
+        machine.files.open(b"/dev/null", true, true).unwrap();
+        machine.booting = false;
+        // The file from the boot phase stays base and hides main below it.
+        assert_eq!(machine.acting_layer(BASE), BASE);
+        machine.files.close().unwrap();
+        assert_eq!(machine.acting_layer(BASE), MAIN);
+
+        machine.files.open(b"/dev/null", true, false).unwrap();
+        machine.files.open(b"/dev/null", false, false).unwrap();
+        assert_eq!(machine.acting_layer(BASE), 2);
+        assert_eq!(machine.acting_layer(7), 7);
+
+        // Base in between does not hide the library that called it.
+        machine.push_call(5, 0).unwrap();
+        machine.push_call(BASE, 0).unwrap();
+        assert_eq!(machine.acting_layer(BASE), 5);
+        // Neither does a caller with more rights.
+        machine.push_call(3, 0).unwrap();
+        assert_eq!(machine.acting_layer(BASE), 5);
+    }
+
+    #[test]
+    fn nothing_open_and_nobody_calling_leaves_the_own_layer() {
+        let mut machine = machine(b"");
+        machine.booting = false;
+        machine.files.close().unwrap();
+        assert_eq!(machine.acting_layer(BASE), BASE);
+        assert_eq!(machine.acting_layer(3), 3);
+    }
+
+    #[test]
+    fn an_instruction_stays_small() {
+        assert_eq!(size_of::<Instruction>(), 16);
+    }
+}

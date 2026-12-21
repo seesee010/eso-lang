@@ -7,11 +7,13 @@
 mod error;
 mod input;
 mod instruction;
+mod machine;
 mod seed;
 mod world;
 
 pub use error::Error;
 pub use input::open_file;
+pub use machine::Machine;
 
 /// Number of cells in the world.
 pub const CELLS: u32 = 16_777_216;
