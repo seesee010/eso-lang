@@ -11,6 +11,7 @@
 //! `lexer` cuts the text into tokens, `parser` builds statements from them, and
 //! `compiler` walks through those and writes `code`.
 
+mod code;
 mod error;
 mod lexer;
 mod parser;
