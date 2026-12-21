@@ -2,7 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::{CELLS, Error, Layer, MAX_NAME};
+use crate::{Error, Layer};
+
+/// Number of cells in the world.
+const CELLS: u32 = 16_777_216;
+/// Longest file name in bytes that `f` tries to open.
+const MAX_NAME: usize = 255;
 
 /// The cells and the border below which only base may write.
 ///

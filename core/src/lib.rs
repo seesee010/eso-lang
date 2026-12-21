@@ -21,18 +21,3 @@ pub use error::Error;
 pub use files::open_file;
 pub use layer::Layer;
 pub use machine::Machine;
-
-/// Number of cells in the world.
-pub const CELLS: u32 = 16_777_216;
-/// Most instructions, counting the seed and everything appended.
-pub const MAX_CODE: usize = 1_048_576;
-/// Labels are numbered below this.
-pub const MAX_LABELS: usize = 65_536;
-/// Definitions are numbered below this.
-pub const MAX_DEFINITIONS: usize = 65_536;
-/// Most nested calls.
-pub const MAX_CALLS: usize = 4096;
-/// Most files open at once, the main program included.
-pub const MAX_FILES: usize = 64;
-/// Longest file name in bytes that `f` tries to open.
-pub const MAX_NAME: usize = 255;

@@ -8,7 +8,10 @@ use std::io::{BufReader, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-use crate::{Error, Layer, MAX_FILES};
+use crate::{Error, Layer};
+
+/// Most files open at once, the main program included.
+pub const MAX_FILES: usize = 64;
 
 /// Opens a file for reading, or gives `None` if that is not possible.
 ///

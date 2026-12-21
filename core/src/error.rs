@@ -5,7 +5,9 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use crate::{Layer, MAX_CALLS, MAX_CODE, MAX_FILES};
+use crate::Layer;
+use crate::files::MAX_FILES;
+use crate::machine::{MAX_CALLS, MAX_CODE};
 
 /// Everything that can stop the machine. `Display` gives the text from the
 /// contract, without the leading `error: `.
