@@ -32,7 +32,7 @@ A pull request made with AI that does not say so gets closed.
 You need Rust and a C compiler. The tests use gcc and clang if they are there.
 
 ```sh
-cd core
+cd core   # and the same in base/seedc
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check

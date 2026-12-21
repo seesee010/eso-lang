@@ -19,14 +19,18 @@ env:
   RUST: "1.100.0"
   CARGO_TERM_COLOR: always
 
-defaults:
-  run:
-    working-directory: core
-
 jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [core, base/seedc]
+    name: lint (${{ matrix.package }})
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,13 +48,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        package: [core, base/seedc]
         # Debug checks for overflow, release is what people run.
-        include:
-          - profile: debug
-            flags: ""
-          - profile: release
-            flags: --release
-    name: test (${{ matrix.profile }})
+        profile: [dev, release]
+    name: test (${{ matrix.package }}, ${{ matrix.profile }})
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,4 +66,4 @@ jobs:
       # The tests of the C runtime use every compiler they find.
       - name: Show the C compilers
         run: gcc --version && clang --version
-      - run: cargo test --locked --no-fail-fast ${{ matrix.flags }}
+      - run: cargo test --locked --no-fail-fast --profile ${{ matrix.profile }}
