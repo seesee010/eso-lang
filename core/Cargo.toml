@@ -3,6 +3,7 @@ name = "eso-core"
 version = "0.1.0"
 edition = "2024"
 description = "The eso core: NAND, jumps, pointers, I/O and a lock bit"
+license = "MPL-2.0"
 publish = false
 
 [lib]
