@@ -12,7 +12,7 @@ cells ahead 9
 const done = character.8
 
 -- The line that `character` is in.
-cells line 32 = 1
+cells line 32
 
 proc advance {
   cells is_end
@@ -24,6 +24,7 @@ proc advance {
 
 -- Starts with the file that is on top now.
 proc start_reading {
+  assign line 1 32
   input ahead
   call advance
 }

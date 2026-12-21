@@ -2,7 +2,9 @@
 
 The second layer of the tower (SDD 0.7.3, chapter 10). It turns the 16
 instructions of the core into a language, one small level after the other. Each
-level only uses what the levels below it have made.
+level only uses what the levels below it have made. There is one exception:
+messages. Level 1 can already fail, but a message names its line, and only level
+6 can print that number.
 
 | Level | What it adds                                         | File                   | State   |
 |-------|------------------------------------------------------|------------------------|---------|
@@ -64,7 +66,10 @@ The tests are in `seedc/tests/words.rs` and `seedc/tests/numbers.rs`.
 
 A word that has only digits is a number from 0 to 4294967295. Zeros in front do
 not count. Whether `1a` is a mistake is decided further up, here it is just a word
-that is no number.
+that is no number. That is also true for `4294967296a`.
+
+These numbers have no sign, because they are also addresses and sizes. `<int>`,
+the type with a sign, comes with level 8.
 
 ## Messages
 
@@ -76,4 +81,5 @@ that is no number.
 | `error: line 3: this number is too big` | above 4294967295 |
 
 They go to stdout, because the core has no way to write to stderr. The exit code
-is 1. They can not name the file: the core opens it and does not tell its name.
+is 1. They can not name the file yet: the core opens the main program and does not
+tell its name.
