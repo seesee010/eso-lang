@@ -19,7 +19,7 @@ impl Layer {
     pub const MAX: Self = Self(u8::MAX);
 
     /// The layer with the next fewer rights, or `None` after the last one.
-    pub fn next(self) -> Option<Self> {
+    pub(crate) fn next(self) -> Option<Self> {
         self.0.checked_add(1).map(Self)
     }
 }

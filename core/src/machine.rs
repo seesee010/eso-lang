@@ -12,13 +12,13 @@ use crate::world::World;
 use crate::{Error, Layer};
 
 /// Most instructions, counting the seed and everything appended.
-pub const MAX_CODE: usize = 1_048_576;
+pub(crate) const MAX_CODE: usize = 1_048_576;
 /// Labels are numbered below this.
 const MAX_LABELS: usize = 65_536;
 /// Definitions are numbered below this.
 const MAX_DEFINITIONS: usize = 65_536;
 /// Most nested calls.
-pub const MAX_CALLS: usize = 4096;
+pub(crate) const MAX_CALLS: usize = 4096;
 
 #[derive(Clone, Copy)]
 struct Definition {

@@ -7,13 +7,13 @@ use crate::{Error, Layer};
 
 /// Reads seed text one instruction at a time, so the first problem in the
 /// file is also the one that gets reported.
-pub struct Seed<'a> {
+pub(crate) struct Seed<'a> {
     rest: &'a [u8],
     count: usize,
 }
 
 impl<'a> Seed<'a> {
-    pub fn new(text: &'a [u8]) -> Self {
+    pub(crate) fn new(text: &'a [u8]) -> Self {
         Self {
             rest: text,
             count: 0,

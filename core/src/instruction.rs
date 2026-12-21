@@ -6,7 +6,7 @@ use crate::Layer;
 
 /// What an instruction does. The names follow the table in the contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Op {
+pub(crate) enum Op {
     Nand,
     Jump,
     ReadPointer,
@@ -28,7 +28,7 @@ pub enum Op {
 }
 
 impl Op {
-    pub fn from_byte(byte: u8) -> Self {
+    pub(crate) fn from_byte(byte: u8) -> Self {
         match byte {
             b'n' => Self::Nand,
             b'j' => Self::Jump,
@@ -52,7 +52,7 @@ impl Op {
 
     /// How many operands the seed text must give, or `None` if any number
     /// that fits is fine.
-    pub fn operand_count(self) -> Option<usize> {
+    pub(crate) fn operand_count(self) -> Option<usize> {
         match self {
             Self::Close | Self::Return => Some(0),
             Self::Input
@@ -74,8 +74,8 @@ impl Op {
 /// One stored instruction, 16 bytes. Operands that `op` does not use are kept
 /// but never looked at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Instruction {
-    pub op: Op,
-    pub layer: Layer,
-    pub operands: [u32; 3],
+pub(crate) struct Instruction {
+    pub(crate) op: Op,
+    pub(crate) layer: Layer,
+    pub(crate) operands: [u32; 3],
 }

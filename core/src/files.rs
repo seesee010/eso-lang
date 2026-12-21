@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::{Error, Layer};
 
 /// Most files open at once, the main program included.
-pub const MAX_FILES: usize = 64;
+pub(crate) const MAX_FILES: usize = 64;
 
 /// Opens a file for reading, or gives `None` if that is not possible.
 ///
@@ -26,7 +26,7 @@ pub fn open_file(path: &Path) -> Option<File> {
 
 /// Which layer a newly opened file gets.
 #[derive(Debug, Clone, Copy)]
-pub enum FileLayer {
+pub(crate) enum FileLayer {
     Given(Layer),
     /// The next one that no file had before.
     New,
@@ -40,14 +40,14 @@ struct OpenFile {
 }
 
 /// The stack of open files.
-pub struct Files {
+pub(crate) struct Files {
     stack: Vec<OpenFile>,
     /// The last layer that was given to a code file.
     last_layer: Layer,
 }
 
 impl Files {
-    pub fn new(program: File) -> Self {
+    pub(crate) fn new(program: File) -> Self {
         let mut files = Self {
             stack: Vec::with_capacity(MAX_FILES),
             last_layer: Layer::MAIN,
@@ -66,7 +66,7 @@ impl Files {
 
     /// Puts a file on top and tells if that worked. A file that can not be
     /// opened is no error, and uses up no layer.
-    pub fn open(&mut self, name: &[u8], layer: FileLayer) -> Result<bool, Error> {
+    pub(crate) fn open(&mut self, name: &[u8], layer: FileLayer) -> Result<bool, Error> {
         let Some(file) = open_file(Path::new(OsStr::from_bytes(name))) else {
             return Ok(false);
         };
@@ -84,13 +84,13 @@ impl Files {
         Ok(true)
     }
 
-    pub fn close(&mut self) -> Result<(), Error> {
+    pub(crate) fn close(&mut self) -> Result<(), Error> {
         self.stack.pop().map(drop).ok_or(Error::NoFileToClose)
     }
 
     /// The next byte of the top file, or `None` if it has ended or no file is
     /// open.
-    pub fn next_byte(&mut self) -> Result<Option<u8>, Error> {
+    pub(crate) fn next_byte(&mut self) -> Result<Option<u8>, Error> {
         let Some(top) = self.stack.last_mut().filter(|file| !file.ended) else {
             return Ok(None);
         };
@@ -101,11 +101,11 @@ impl Files {
         Ok(byte)
     }
 
-    pub fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         self.stack.len()
     }
 
-    pub fn top_layer(&self) -> Option<Layer> {
+    pub(crate) fn top_layer(&self) -> Option<Layer> {
         self.stack.last().map(|file| file.layer)
     }
 }

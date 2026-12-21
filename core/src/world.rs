@@ -13,13 +13,13 @@ const MAX_NAME: usize = 255;
 ///
 /// Each cell takes a whole byte that is 0 or 1: that costs 16 MiB, but a NAND
 /// needs no shifting.
-pub struct World {
+pub(crate) struct World {
     cells: Box<[u8; CELLS as usize]>,
     border: u32,
 }
 
 impl World {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             // Through a `Vec`, because an array would first be built on the
             // stack, and it does not fit there.
@@ -30,7 +30,7 @@ impl World {
         }
     }
 
-    pub fn set_border(&mut self, border: u32) {
+    pub(crate) fn set_border(&mut self, border: u32) {
         self.border = border;
     }
 
@@ -44,18 +44,18 @@ impl World {
     }
 
     #[inline]
-    pub fn bit(&self, at: u32) -> Result<u8, Error> {
+    pub(crate) fn bit(&self, at: u32) -> Result<u8, Error> {
         let bit = self.cells.get(at as usize).copied();
         bit.ok_or_else(|| outside(at))
     }
 
     #[inline]
-    pub fn byte(&self, at: u32) -> Result<u8, Error> {
+    pub(crate) fn byte(&self, at: u32) -> Result<u8, Error> {
         self.read(at).copied().map(gather)
     }
 
     #[inline]
-    pub fn number(&self, at: u32) -> Result<u32, Error> {
+    pub(crate) fn number(&self, at: u32) -> Result<u32, Error> {
         let (bytes, _) = self.read::<32>(at)?.as_chunks::<8>();
         Ok(bytes
             .iter()
@@ -65,7 +65,7 @@ impl World {
 
     /// The file name at `at` without its final 0 byte, or `None` if it is too
     /// long.
-    pub fn name(&self, mut at: u32) -> Result<Option<Vec<u8>>, Error> {
+    pub(crate) fn name(&self, mut at: u32) -> Result<Option<Vec<u8>>, Error> {
         let mut name = Vec::new();
         while name.len() <= MAX_NAME {
             match self.byte(at)? {
@@ -81,7 +81,11 @@ impl World {
     /// `N` cells to write to, for an instruction of layer `own`. Only its own
     /// layer counts here, because base keeps books while it works for others.
     #[inline]
-    pub fn writable<const N: usize>(&mut self, own: Layer, at: u32) -> Result<&mut [u8; N], Error> {
+    pub(crate) fn writable<const N: usize>(
+        &mut self,
+        own: Layer,
+        at: u32,
+    ) -> Result<&mut [u8; N], Error> {
         let cells = self
             .cells
             .get_mut(at as usize..)
@@ -94,7 +98,7 @@ impl World {
     }
 
     #[inline]
-    pub fn set_bit(&mut self, own: Layer, at: u32, bit: u8) -> Result<(), Error> {
+    pub(crate) fn set_bit(&mut self, own: Layer, at: u32, bit: u8) -> Result<(), Error> {
         let [cell] = self.writable(own, at)?;
         *cell = bit;
         Ok(())
