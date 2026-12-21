@@ -61,7 +61,8 @@ proc define_code {
 }
 -- A type of the program can be used by base.eso, and then its own definitions
 -- count. So they are added there too. What a program adds to `<int>` is not, because
--- base.eso has its own idea of that.
+-- base.eso has its own idea of that. Finished code of base.eso stays good, because
+-- its only definition with a block is for `<int>`.
 cells next_program_type 32      -- all types before it are from base.eso
 macro copy_field field from {
   cells old 32
@@ -83,7 +84,6 @@ proc share_meaning {
     copy_field BODY from
     copy_field IS_BLOCK from
     copy_field DEFINED_AT from
-    step base_world 0 32 is
   }
 }
 proc define_core_word {

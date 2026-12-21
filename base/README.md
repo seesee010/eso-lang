@@ -128,7 +128,8 @@ What is missing for now:
   body is there once for each round.
 - Definitions of one line that use each other twice, again and again, double their
   work with every step. A single statement or block can use 8191 of them, then a
-  message says that it is too much. A definition with a block is translated only
+  message says that it is too much. Every round of a `@>` counts, so a long loop can
+  reach this without any doubling. A definition with a block is translated only
   once, so it does not have this problem.
 - `?>`, texts, and with them everything that needs a decision at runtime.
 
@@ -141,6 +142,8 @@ What is missing for now:
 | `error: line 3: too many words` | words or text do not fit |
 | `error: line 3: this number is too big` | above 4294967295 |
 | `error: line 3: too much source code` | the files do not fit |
+| `error: line 3: this needs too much code at once` | a single statement or block does too much |
+| `error: line 3: this type has another size already` | a type is defined again with another size |
 | `error: line 3: the lines with '#' need too much code` | all of them together, the core has room for 1048576 instructions |
 | `error: line 3: 'x' is not defined` | nobody has made this name |
 | `error: line 3: '+' makes no sense here` | no pattern goes on like that |
