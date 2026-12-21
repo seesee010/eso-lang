@@ -180,6 +180,30 @@ fn load_and_store_use_pointers() {
 }
 
 #[test]
+fn a_program_can_write_code_and_run_it() {
+    // The letter of the instruction, then the cell it is for.
+    let code = "cells print 104 = 'o' + yes * 256; cells print_at 32 = print
+        cells end 104 = 'e'; cells end_at 32 = end
+        define 65535; append print_at; append print_at; append end_at
+        run 65535; run 65535";
+    shows(code, "YYYY");
+}
+
+#[test]
+fn a_proc_has_a_number() {
+    shows("const P = proc p; run P; proc p { output yes }", "Y");
+    fails("const P = proc p", "1: 'p' is not defined");
+}
+
+#[test]
+fn a_program_can_open_a_file() {
+    let code = "text name \"Cargo.toml\"; text no_name \"no such file\"; cells ok
+        open no_name ok zero; show ok; open name ok zero; show ok
+        cells next 9; input next; output next; close; input next; show next.8";
+    shows(code, "NY[Y");
+}
+
+#[test]
 fn broken_text_is_refused() {
     for (text, message) in [
         ("cells a ~", "1: '~' has no meaning here"),

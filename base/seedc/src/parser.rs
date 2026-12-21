@@ -40,6 +40,8 @@ pub(crate) type Block = Rc<[Statement]>;
 #[derive(Debug)]
 pub(crate) enum Action {
     Const(String, Expression),
+    /// A name for the number that `run` needs for a proc.
+    ConstProc(String, String),
     /// Name, how many, and the value they have when the seed starts.
     Cells(String, Option<Expression>, Option<Expression>),
     Text(String, Vec<u8>),
@@ -180,6 +182,10 @@ impl Parser {
                 if !self.eat("=") {
                     let found = self.next();
                     return Err(self.expected("'='", found));
+                }
+                if self.peek() == Some(&Token::Name(String::from("proc"))) {
+                    self.next();
+                    return Ok(Action::ConstProc(name, self.name()?));
                 }
                 Action::Const(name, self.expression()?)
             }

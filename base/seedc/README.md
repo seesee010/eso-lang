@@ -30,7 +30,8 @@ comment.
 
 These are instructions of the core, with the operands in the same order:
 `nand d a b`, `load d p` (`r`), `store p a` (`w`), `input d` (`i`), `output a`
-(`o`), `quit a` (`q`). `zero` and `one` are the cells 0 and 1, and hold these
+(`o`), `quit a` (`q`), `open name d s` (`f`), `close` (`z`), `append p` (`a`),
+`define k` (`d`), `run k` (`c`). The k of a proc is `const k = proc p`. `zero` and `one` are the cells 0 and 1, and hold these
 values. Never write to them, seedc does not notice it and everything relies on
 them.
 
