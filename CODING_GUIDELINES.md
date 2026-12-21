@@ -61,7 +61,7 @@ cause before you believe a number.
   clang.
 - No undefined behaviour. Compute in unsigned types, check every pointer.
 - `eso_rt.h` ends up in other people's programs. Keep it small, start new names
-  with `eso_`, and everything is `static inline`.
+  with `eso_`, and make every function `static inline`.
 
 ## Tests
 
