@@ -17,8 +17,11 @@
 #[allow(dead_code, reason = "every test file uses another part of it")]
 mod common;
 
-use common::{A, B, BORDER, C, FREE, ONE, Seed, World, ZERO};
+use std::ffi::OsStr;
+use std::fs::{self, File};
 use std::process::Stdio;
+
+use common::{A, B, BORDER, C, FREE, ONE, Seed, World, ZERO};
 
 // n
 
@@ -250,7 +253,7 @@ fn o_fails_when_the_reader_is_gone() {
     drop(child.stdout.take());
     assert_eq!(
         common::stderr_and_code(&mut child),
-        ("error: can not write (0)\n".into(), Some(1))
+        (String::from("error: can not write (0)\n"), Some(1))
     );
 }
 
@@ -272,10 +275,7 @@ fn o_fails_when_the_last_flush_fails() {
     ] {
         let world = World::new();
         world.file("base.seed", seed.text()).file("main.eso", "");
-        let full = std::fs::File::options()
-            .write(true)
-            .open("/dev/full")
-            .unwrap();
+        let full = File::options().write(true).open("/dev/full").unwrap();
         let mut child = world
             .command()
             .args(["base.seed", "main.eso"])
@@ -327,11 +327,12 @@ fn f_gives_0_for_what_it_can_not_open_and_leaves_the_files_alone() {
 #[test]
 fn f_gives_0_without_permission() {
     use std::os::unix::fs::PermissionsExt;
+
     let world = World::new();
     world.file("secret", "x");
     let path = world.path().join("secret");
-    std::fs::set_permissions(&path, PermissionsExt::from_mode(0o000)).unwrap();
-    if std::fs::File::open(&path).is_ok() {
+    fs::set_permissions(&path, PermissionsExt::from_mode(0o000)).unwrap();
+    if File::open(&path).is_ok() {
         return; // root may read everything
     }
     let mut seed = Seed::new();
@@ -345,10 +346,11 @@ fn f_gives_0_without_permission() {
 #[test]
 fn f_takes_names_as_raw_bytes() {
     use std::os::unix::ffi::OsStrExt;
+
     let name = b"\xff\xfe \x01";
     let world = World::new();
-    let path = world.path().join(std::ffi::OsStr::from_bytes(name));
-    if std::fs::write(path, "r").is_err() {
+    let path = world.path().join(OsStr::from_bytes(name));
+    if fs::write(path, "r").is_err() {
         return;
     }
     let mut seed = Seed::new();

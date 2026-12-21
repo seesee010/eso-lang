@@ -377,7 +377,7 @@ fn j_goes_from_one_library_to_a_higher_one_only() {
             let code = if layer == to {
                 format!("l5;o{A};e;")
             } else {
-                "e;".into()
+                String::from("e;")
             };
             let jump = format!("j{ONE},5;e;");
             library(&mut seed, &[(layer, &code), (layer + 2, &jump)]);

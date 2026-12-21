@@ -9,11 +9,12 @@
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs::{self, File};
+use std::io::ErrorKind;
 use std::path::PathBuf;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{self, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::thread::sleep;
 use std::time::{Duration, Instant};
+use std::{env, thread};
 
 const CORE: &str = env!("CARGO_BIN_EXE_eso-core");
 const INCLUDE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/c");
@@ -48,12 +49,12 @@ impl Folder {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let name = format!("eso-c-runtime-{}-{n}", std::process::id());
-            let path = std::env::temp_dir().join(name);
+            let name = format!("eso-c-runtime-{}-{n}", process::id());
+            let path = env::temp_dir().join(name);
             match fs::create_dir(&path) {
                 Ok(()) => return Self(path),
                 // Left over from a killed run with the same process id.
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
                 Err(e) => panic!("can not create {}: {e}", path.display()),
             }
         }
@@ -79,7 +80,7 @@ struct Outcome {
     stderr: String,
 }
 
-/// Run a command to its end, but not longer than `limit`.
+/// Runs a command to its end, but not longer than `limit`.
 fn finish(command: &mut Command, limit: Duration) -> ExitStatus {
     let mut child = command
         .spawn()
@@ -94,7 +95,7 @@ fn finish(command: &mut Command, limit: Duration) -> ExitStatus {
             let _ = child.wait();
             panic!("{command:?} did not end within {limit:?}");
         }
-        sleep(Duration::from_millis(1));
+        thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -123,10 +124,10 @@ fn run_from(command: &mut Command, stdin: File, limit: Duration) -> Outcome {
 /// `$CC` or `cc`, and also gcc and clang if they are there. Two names for the
 /// same compiler count once.
 fn compilers() -> Vec<Vec<String>> {
-    let cc = std::env::var("CC").unwrap_or_default();
+    let cc = env::var("CC").unwrap_or_default();
     let mut main: Vec<String> = cc.split_whitespace().map(String::from).collect();
     if main.is_empty() {
-        main.push("cc".into());
+        main.push(String::from("cc"));
     }
     let first = version(&main);
     assert!(
@@ -200,7 +201,7 @@ impl Program {
         }
     }
 
-    /// Run every binary and compare. `case` ends up in `argv[1]`.
+    /// Runs every binary and compares. `case` ends up in `argv[1]`.
     fn expect(&self, case: &str, input: &[u8], expected: &Outcome) {
         for (name, binary) in &self.binaries {
             let outcome = run(Command::new(binary).arg(case), input, RUN_LIMIT);
@@ -443,7 +444,7 @@ fn a_read_error_is_not_the_end() {
     let program = Program::new(&[], COPY);
     for (name, binary) in &program.binaries {
         // Opening a directory works, reading it fails.
-        let folder = File::open(std::env::temp_dir()).unwrap();
+        let folder = File::open(env::temp_dir()).unwrap();
         let outcome = run_from(&mut Command::new(binary), folder, RUN_LIMIT);
         assert_eq!(outcome, failed(b"", "can not read a file (0)"), "{name}");
     }

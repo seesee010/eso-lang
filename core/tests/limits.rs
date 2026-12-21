@@ -9,7 +9,6 @@
 mod common;
 
 use common::{A, B, C, CELLS, FREE, FileKind, LAST, ONE, Seed, World, ZERO};
-use std::fmt::Write as _;
 
 /// Addresses close to 2^32, where a sum of 32 bits would wrap around to 0.
 const HUGE: [u32; 4] = [u32::MAX, u32::MAX - 3, u32::MAX - 7, u32::MAX - 31];
@@ -42,7 +41,8 @@ fn n_reaches_the_last_cell() {
 
 #[test]
 fn n_outside_fails() {
-    for at in [CELLS, CELLS + 1].into_iter().chain(HUGE) {
+    let outside = [CELLS, CELLS + 1].into_iter().chain(HUGE);
+    for at in outside {
         fails_outside(&format!("n{at},0,0;"), at);
         fails_outside(&format!("n{FREE},{at},0;"), at);
         fails_outside(&format!("n{FREE},0,{at};"), at);
@@ -115,7 +115,8 @@ fn r_and_w_reach_the_last_cell() {
 
 #[test]
 fn r_and_w_outside_fail() {
-    for at in [CELLS, CELLS + 1].into_iter().chain(HUGE) {
+    let outside = [CELLS, CELLS + 1].into_iter().chain(HUGE);
+    for at in outside {
         let mut seed = Seed::new();
         let pointer = seed.pointer(at);
         seed.run(format!("r{FREE},{pointer};"));
@@ -193,7 +194,8 @@ fn f_names_that_run_out_of_the_world_fail() {
         seed.bytes(name, bytes).run(format!("f{name},{FREE},0;"));
         is_outside(&seed, CELLS);
     }
-    for at in [CELLS].into_iter().chain(HUGE) {
+    let outside = [CELLS].into_iter().chain(HUGE);
+    for at in outside {
         fails_outside(&format!("f{at},{FREE},0;"), at);
     }
 }
@@ -235,7 +237,8 @@ fn a_needs_104_cells() {
         seed.run(format!("a{pointer};"));
         is_outside(&seed, CELLS);
     }
-    for at in HUGE.into_iter().chain([u32::MAX - 103]) {
+    let outside = HUGE.into_iter().chain([u32::MAX - 103]);
+    for at in outside {
         let mut seed = Seed::new();
         let pointer = seed.pointer(at);
         seed.run(format!("a{pointer};"));
@@ -447,6 +450,8 @@ fn a_data_file_after_layer_255_is_fine() {
 
 #[test]
 fn names_of_255_bytes_open_and_256_do_not() {
+    use std::fmt::Write;
+
     let world = World::new();
     let folder = "f".repeat(100);
     world.folder(&folder);
