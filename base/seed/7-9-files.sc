@@ -14,6 +14,7 @@ text t_only_definitions "only definitions can be inside of a type"
 text t_no_program "programs do not work yet, only lines with '#' in front"
 text t_no_other_hole "only base can use '$&' and '$*' for now"
 text t_not_for_types "this can not mean something else for a type"
+text t_other_size "this type has another size already"
 text t_too_many_types "too many types"
 
 text t_int "int"; cells w_int 32; know w_int t_int
@@ -58,9 +59,10 @@ proc define_code {
     call share_meaning
   }
 }
--- A definition inside of a type is for its values, wherever they are. So base.eso
--- gets it too if it has the same pattern. Its finished code stays good, because none
--- of it can be for a type that is new.
+-- A type of the program can be used by base.eso, and then its own definitions
+-- count. So they are added there too. What a program adds to `<int>` is not, because
+-- base.eso has its own idea of that.
+cells next_program_type 32      -- all types before it are from base.eso
 macro copy_field field from {
   cells old 32
   get_meaning old 32 from field
@@ -72,7 +74,7 @@ proc share_meaning {
   cells is
   copy from meaning 32
   get_pattern to 32 pattern PARENT
-  is_zero is owner 32
+  is_less is owner next_program_type 32
   if is { assign to 0 32 }
   is_zero is to 32
   if is { } else {
@@ -81,6 +83,7 @@ proc share_meaning {
     copy_field BODY from
     copy_field IS_BLOCK from
     copy_field DEFINED_AT from
+    step base_world 0 32 is
   }
 }
 proc define_core_word {
@@ -139,13 +142,32 @@ proc define_type {
   call next_token
   is_token is w_begin
   if is { } else { fail t_no_type }
-  take_entry type next_type TYPE_BITS t_too_many_types
-  put_type type TYPE_NAME word 32
-  put_type type TYPE_SIZE sizes 32
+  -- A type that exists gets more definitions, for example `<int>`.
+  assign type 1 32
+  loop {
+    cells other 32
+    is_same is type next_type 32
+    if is {
+      take_entry type next_type TYPE_BITS t_too_many_types
+      put_type type TYPE_NAME word 32
+      put_type type TYPE_SIZE sizes 32
+    }
+    leave is
+    get_type other 32 type TYPE_NAME
+    is_same is other word 32
+    if is {
+      get_type other 32 type TYPE_SIZE
+      is_same flag other sizes 32
+      if flag { } else { fail_here t_other_size }
+    }
+    leave is
+    step type 0 32 is
+  }
   is_same is word w_int WORD_BITS
   if is { copy int_type type 32 }
   is_same is word w_bit WORD_BITS
   if is { copy bit_type type 32 }
+  if is_base { copy next_program_type next_type 32 }
   call add_meaning
   put_meaning meaning BODY type 32
   assign flag TYPE 32
