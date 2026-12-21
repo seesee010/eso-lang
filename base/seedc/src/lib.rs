@@ -12,6 +12,7 @@
 //! `compiler` walks through those and writes `code`.
 
 mod code;
+mod compiler;
 mod error;
 mod lexer;
 mod parser;
