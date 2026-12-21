@@ -25,6 +25,11 @@ fn run(program: impl AsRef<[u8]>) -> Outcome {
     common::run(seed, program)
 }
 
+#[track_caller]
+fn fails(program: &str, message: &str) {
+    run(program).ends_with(1, format!("error: {message}\n"));
+}
+
 #[test]
 fn an_empty_program_does_nothing() {
     run("").prints("");
@@ -138,4 +143,224 @@ fn symbols_are_cut_where_a_known_one_ends() {
     run("# !> ~-1").prints("0\n");
     run("$a <+ $b :=> ^ 1\n# !> 1<+-2").prints("1\n");
     run("$a <+ $b :=> ^ 1\n$a <+- $b :=> ^ 2\n# !> 1<+-2").prints("2\n");
+}
+
+#[test]
+fn definitions_can_have_a_block() {
+    let program = "f $x :=> {\n  y <~ $x + 1; y <~ y + y\n  ^ y\n}\n";
+    run(format!("{program}# !> f 1 + f 2\n# !> f (f 1)")).prints("10\n10\n");
+    // `^` ends the definition.
+    run("f $x :=> {\n  ^ 1\n  !> 2\n}\n# !> f 0").prints("1\n");
+    // What it uses may come later.
+    run("f $x :=> { ^ g $x }\ng $x :=> ^ $x + 1\n# !> f 1").prints("2\n");
+    // A change counts for everything that is used after it.
+    run("g $x :=> ^ 1\nf $x :=> { ^ g $x }\n# !> f 0\ng $x :=> ^ 2\n# !> f 0").prints("1\n2\n");
+}
+
+#[test]
+fn a_definition_has_its_own_variables() {
+    run("f $x :=> { y <~ $x; ^ y }\n# y <~ 1; # !> f 5; # !> y").prints("5\n1\n");
+    fails(
+        "f $x :=> { ^ y }\n# y <~ 1\n# !> f 5",
+        "line 1: 'y' is not defined",
+    );
+    fails(
+        "f $x :=> ^ y\n# y <~ 1\n# !> f 5",
+        "line 1: 'y' is not defined",
+    );
+}
+
+#[test]
+fn variables_change_from_left_to_right() {
+    run("# x <~ 3; # !> x + (x <~ 5) + x").prints("13\n");
+    run("# x <~ 3; # !> x !& (x <~ 5)").prints("-2\n");
+    run("# x <~ y <~ 3; # x <~ x + 1; # !> x; # !> y").prints("4\n3\n");
+    // A variable wins against a pattern.
+    run("len $x :=> ^ 1\n# len <~ 7; # !> len + 1").prints("8\n");
+}
+
+#[test]
+fn single_bits_can_be_used() {
+    run("# !> 5.0; # !> 5.1; # !> 5.2; # !> 5.31").prints("1\n0\n1\n0\n");
+    run("# x <~ 1; # x.4 <~ x.0; # x.0 <~ <bit>; # !> x").prints("16\n");
+}
+
+#[test]
+fn a_loop_includes_both_ends() {
+    run("# @> i : 2 .. 4 { !> i }").prints("2\n3\n4\n");
+    run("# @> i : 2..1 { !> i }").prints("");
+    run("# x <~ 0; # @> i : 1..100 { x <~ x + i }; # !> x").prints("5050\n");
+}
+
+#[test]
+fn types_have_their_own_definitions() {
+    let nib = "<nib> :=> [4] {\n  ~$x :=> ^ 7\n  $a <+> $b :=> ^ 8\n  !> $x.. :=> { !> 9 }\n}\n";
+    run(format!("{nib}# !> ~<nib>; # !> ~5; # !> <nib>")).prints("7\n-6\n9\n");
+    run(format!("{nib}# !> <nib> <+> <nib>")).prints("8\n");
+    // What comes after the type does not belong to it.
+    run(format!("{nib}f $x :=> ^ 1\n# !> f 5")).prints("1\n");
+    // The same definition works for several types.
+    run("f $x :=> { !> $x }\n# f 4; # f 4.2; # f 5").prints("4\n1\n5\n");
+    fails(
+        &format!("{nib}# !> <nib> <+> 1"),
+        "line 6: '<+>' does not know what to do with <nib> and <int>",
+    );
+}
+
+#[test]
+fn mistakes_are_explained() {
+    for (program, message) in [
+        (
+            "!> 1",
+            "programs do not work yet, only lines with '#' in front",
+        ),
+        ("# !> x", "'x' is not defined"),
+        ("# !> 1 +", "this statement is not finished"),
+        ("# !> 1 + )", "')' makes no sense here"),
+        ("# !> 1 2", "'2' makes no sense here"),
+        ("# !> (1 + 2", "this bracket does not end"),
+        ("# @> i : 1..2 { !> i", "this block does not end"),
+        ("<t> :=> [4] {\n~$x :=> ^ 1", "this block does not end"),
+        ("}", "'}' closes nothing"),
+        ("# 1 <~ 2", "there is nothing to assign to here"),
+        ("# ^ 1", "there is nobody to give this to"),
+        ("# !> !> 1", "this gives no value"),
+        (
+            "# !> <bit> + 1",
+            "'+' does not know what to do with <bit> and <int>",
+        ),
+        (
+            "# x <~ 1; # x <~ <bit>",
+            "'x' has been an <int> since line 1",
+        ),
+        (
+            "# x <~ <bit>; # x <~ 1",
+            "'x' has been a <bit> since line 1",
+        ),
+        ("# x <~ 1; # x.0 <~ 1", "a single bit can only be a <bit>"),
+        ("# !> 1.32", "there is no such bit"),
+        (
+            "# x <~ 1; # !> 1.x",
+            "this has to be a number that is known already",
+        ),
+        (
+            "# @> i : 0..1024 { }",
+            "a loop can only count to 1023 for now",
+        ),
+        ("# @> i : 1..2 3", "this has to be a block"),
+        ("# @> i : 1..2 { i <~ 5 }", "'i' can not change here"),
+        ("f $x :=> { $x <~ 1 }; # f 1", "'$x' can not change here"),
+        (
+            "f $x :=> { ^ f $x }; # f 1",
+            "'f' calls itself, that does not work yet",
+        ),
+        (
+            "f $x :=> { ^ 1; ^ <bit> }; # f 1",
+            "a definition can only give one type",
+        ),
+        ("f $x :=>> ^ 1", "':=>>' does not exist yet"),
+        ("f $x :=>", "this statement is not finished"),
+        (":=> 1", "a pattern needs text that belongs to it"),
+        ("$a $b :=> 1", "a pattern needs text that belongs to it"),
+        ("f $ x :=> 1", "a hole needs a name"),
+        ("f $&x :=> 1", "only base can use '$&' and '$*' for now"),
+        ("f $*x.. :=> 1", "only base can use '$&' and '$*' for now"),
+        ("f :=> !cc> give", "only base can use '!cc>'"),
+        ("$a <+> $b z 101 :=> 1", "a level is a number from 0 to 100"),
+        ("$a <+> $b like <-> :=> 1", "there is no operator like this"),
+        (
+            "<t> :=> [65] { }",
+            "a type is written like '<name>' and has a size from 1 to 64",
+        ),
+        (
+            "<t> :=> [0] { }",
+            "a type is written like '<name>' and has a size from 1 to 64",
+        ),
+        (
+            "<t> :=> [4] { 1 }",
+            "only definitions can be inside of a type",
+        ),
+        (
+            "<t> :=> [4] { $&x <~ $v.. :=> 1 }",
+            "this can not mean something else for a type",
+        ),
+    ] {
+        // The message names the line, so put the mistake on the second one.
+        let expected = message.replace("since line 1", "since line 2");
+        fails(&format!("\n{program}"), &format!("line 2: {expected}"));
+    }
+    fails(
+        "# !> 1 & <bit>",
+        "line 1: base.eso line 17: '!&' does not know what to do with <int> and <bit>",
+    );
+}
+
+#[test]
+fn only_what_does_not_fit_is_refused() {
+    let nested = |depth| format!("# !> {}1{}", "(".repeat(depth), ")".repeat(depth));
+    run(nested(300)).prints("1\n");
+    fails(&nested(3000), "line 1: this is nested too deep");
+
+    let long = |count| format!("# !> 1{}", " + 1".repeat(count));
+    run(long(200)).prints("201\n");
+    fails(&long(3000), "line 1: this statement is too long");
+
+    let hole = |count| format!("f{} :=> ^ 1", " $a".repeat(count));
+    run(hole(14)).prints("");
+    fails(&hole(15), "line 1: this pattern has too many parts");
+
+    let types = |count| {
+        let types = (0..count).map(|n| format!("<t{n}> :=> [1] {{ }}\n"));
+        types.collect::<String>()
+    };
+    // Two of 62 are `<int>` and `<bit>`.
+    run(types(60)).prints("");
+    fails(&types(61), "line 61: too many types");
+}
+
+/// Whatever the program is, base has to end with a message of its own.
+#[test]
+fn nonsense_does_no_harm() {
+    const PIECES: [&str; 32] = [
+        "#", "!>", "<~", "+", "-", "~", "><", "!&", "^", "(", ")", "{", "}", "[4]", "$x", "$&y",
+        "$z..", ".", "..", ":", "@>", ":=>", "z 45", "like +", "1", "7", "x", "f", "<int>",
+        "<bit>", ";", "\n",
+    ];
+    const LINES: [&str; 6] = [
+        "f $x :=> ^ $x + 1",
+        "x <~ 3",
+        "!> f x",
+        "<nib> :=> [4] { ~$a :=> ^ $a }",
+        "@> i : 0..3 { !> i }",
+        "$a plus $b z 70 :=> { y <~ $a; ^ y + $b }",
+    ];
+    let mut random = Random(0x0e50_0070);
+    for _ in 0..150 {
+        let mut program = String::new();
+        for _ in 0..=random.below(6) {
+            let mut words: Vec<&str> = LINES[random.below(LINES.len())].split(' ').collect();
+            if !words.contains(&":=>") {
+                words.insert(0, "#");
+            }
+            for _ in 0..random.below(3) {
+                let piece = PIECES[random.below(PIECES.len())];
+                let place = random.below(words.len());
+                if random.below(2) == 0 {
+                    words.insert(place, piece);
+                } else {
+                    words[place] = piece;
+                }
+            }
+            program.push_str(&words.join(" "));
+            program.push('\n');
+        }
+        let outcome = run(&program);
+        let output = String::from_utf8(outcome.output).expect("the output is text");
+        let last = output.lines().last().unwrap_or_default();
+        match outcome.end {
+            Ok(0) => assert!(!last.starts_with("error"), "{program}\n{output}"),
+            Ok(1) => assert!(last.starts_with("error: line "), "{program}\n{output}"),
+            end => panic!("{program}\n{output}\n{end:?}"),
+        }
+    }
 }
