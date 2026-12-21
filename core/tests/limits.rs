@@ -238,3 +238,242 @@ fn a_needs_104_cells() {
         is_outside(&seed, at);
     }
 }
+
+// Instructions, labels, definitions
+
+const MOST_CODE: usize = 1_048_576;
+
+#[test]
+fn a_seed_of_1048576_instructions_is_fine_and_one_more_is_not() {
+    let mut seed = "e;".repeat(MOST_CODE);
+    run_text(&seed).prints("");
+    seed.push_str("e;");
+    run_text(&seed).fails("too much code (1048576)");
+}
+
+#[test]
+fn a_fills_up_the_code_and_then_fails() {
+    let mut seed = Seed::new();
+    let nothing = seed.stored("e;");
+    seed.run(format!("a{nothing};o{A};a{nothing};o{B};e;"));
+    let missing = MOST_CODE - 1 - seed.count();
+    seed.run("e;".repeat(missing));
+    run(&seed).prints_and_fails("A", "too much code (1048576)");
+}
+
+#[test]
+fn labels_go_up_to_65535() {
+    let mut seed = Seed::new();
+    seed.run(format!("j{ONE},65535;o{B};l65535;o{A};"));
+    run(&seed).prints("A");
+    run_text("l65536;").fails("too many labels (65536)");
+    run_text("l4294967295;").fails("too many labels (4294967295)");
+}
+
+#[test]
+fn appended_labels_go_up_to_65535() {
+    let mut seed = Seed::new();
+    seed.append(format!("l65535;o{A};e;"))
+        .run(format!("j{ONE},65535;"));
+    run(&seed).prints("A");
+    for label in [65536, u32::MAX] {
+        let mut seed = Seed::new();
+        seed.append(format!("l{label};"));
+        run(&seed).fails(&format!("too many labels ({label})"));
+    }
+}
+
+#[test]
+fn j_past_the_last_label_is_an_unknown_label() {
+    for label in [65535, 65536, u32::MAX] {
+        let mut seed = Seed::new();
+        seed.run(format!("j{ZERO},{label};j{ONE},{label};"));
+        run(&seed).fails(&format!("no such label ({label})"));
+    }
+}
+
+#[test]
+fn definitions_go_up_to_65535() {
+    let mut seed = Seed::new();
+    seed.define(65535, format!("o{A};e;"))
+        .run("c65535;x65535;d65535;");
+    run(&seed).prints_and_fails("A", "can not change (65535)");
+    run_text("d65536;").fails("too many definitions (65536)");
+    run_text("d4294967295;").fails("too many definitions (4294967295)");
+}
+
+#[test]
+fn definitions_past_the_last_one_count_as_unused() {
+    for k in [65535, 65536, u32::MAX] {
+        run_text(format!("c{k};")).fails(&format!("is not defined ({k})"));
+        run_text(format!("x{k};")).fails(&format!("nothing to lock ({k})"));
+    }
+}
+
+// Calls
+
+/// `count` definitions that call each other, the last one prints.
+fn chain(count: u32) -> Seed {
+    let mut seed = Seed::new();
+    for k in 1..count {
+        seed.define(k, format!("c{};e;", k + 1));
+    }
+    seed.define(count, format!("o{A};e;"))
+        .run(format!("c1;o{B};e;"));
+    seed
+}
+
+#[test]
+fn calls_nest_4096_deep_and_come_back() {
+    run(&chain(4096)).prints("AB");
+}
+
+#[test]
+fn calls_do_not_nest_4097_deep() {
+    run(&chain(4097)).fails("too deep (4096)");
+}
+
+#[test]
+fn endless_recursion_fails() {
+    let mut seed = Seed::new();
+    seed.define(1, "c1;e;").run(format!("o{C};c1;e;"));
+    run(&seed).prints_and_fails("C", "too deep (4096)");
+}
+
+#[test]
+fn calls_one_after_the_other_have_no_limit() {
+    let mut seed = Seed::new();
+    seed.define(1, "e;")
+        .run("c1;".repeat(5000))
+        .run(format!("o{A};e;"));
+    run(&seed).prints("A");
+}
+
+// Files
+
+/// Opens `count` files on top of each other and shows the last answer.
+fn open_files(count: usize, code: bool) -> Seed {
+    let mut seed = Seed::new();
+    let worked = seed.open("file", code);
+    let again = seed.text().lines().last().unwrap().to_owned();
+    for _ in 1..count {
+        seed.run(format!("n{worked},{ONE},{ONE};")).run(&again);
+    }
+    seed.show(worked);
+    seed
+}
+
+#[test]
+fn files_go_up_to_64_with_main() {
+    let world = World::new();
+    world.file("file", "");
+    for code in [false, true] {
+        world.run(&open_files(63, code)).prints("1");
+        world
+            .run(&open_files(64, code))
+            .fails("too many files (64)");
+    }
+}
+
+#[test]
+fn closed_files_do_not_count() {
+    let world = World::new();
+    world.file("file", "x");
+    let mut seed = Seed::new();
+    seed.run("z;"); // main counts too, so now there is room for 64
+    for _ in 0..200 {
+        seed.open_data("file");
+        seed.run("z;");
+    }
+    let mut last = 0;
+    for _ in 0..64 {
+        last = seed.open_data("file");
+    }
+    seed.show(last).run(format!("i{FREE};o{FREE};"));
+    seed.open_data("file");
+    world
+        .run(&seed)
+        .prints_and_fails("1x", "too many files (64)");
+}
+
+// Layers
+
+/// Opens and closes `count` code files after boot. The last one stays open.
+fn open_layers(count: usize) -> Seed {
+    let mut seed = Seed::after_boot();
+    seed.open_code("file");
+    let again = seed.text().lines().last().unwrap().to_owned();
+    for _ in 1..count {
+        seed.run("z;").run(&again);
+    }
+    seed
+}
+
+#[test]
+fn layers_go_from_2_to_255() {
+    let world = World::new();
+    world.file("file", "");
+    for (count, layer) in [(1, 2), (2, 3), (253, 254), (254, 255)] {
+        let mut seed = open_layers(count);
+        seed.define(1, "z;").run("c1;");
+        world.run(&seed).fails(&format!(
+            "layer {layer} tried to close a file, only base may"
+        ));
+    }
+}
+
+#[test]
+fn a_code_file_after_layer_255_fails() {
+    let world = World::new();
+    world.file("file", "");
+    world.run(&open_layers(255)).fails("too many layers (255)");
+}
+
+#[test]
+fn a_data_file_after_layer_255_is_fine() {
+    let world = World::new();
+    world.file("file", "").file("data", "x");
+    let mut seed = open_layers(254);
+    seed.open_data("data");
+    seed.run(format!("i{FREE};o{FREE};"));
+    world.run(&seed).prints("x");
+}
+
+// Names
+
+#[test]
+fn names_of_255_bytes_open_and_256_do_not() {
+    let world = World::new();
+    let folder = "f".repeat(100);
+    world.folder(&folder);
+    let mut seed = Seed::new();
+    let mut shown = Vec::new();
+    for length in [254, 255, 256] {
+        let mut name = format!("{folder}/");
+        while name.len() < length {
+            write!(name, "{}", length % 10).unwrap();
+        }
+        // The file is there, only its name is too long for `f`.
+        world.file(&name, "");
+        shown.push(seed.open_data(&name));
+    }
+    for worked in shown {
+        seed.show(worked);
+    }
+    world.run(&seed).prints("110");
+}
+
+#[test]
+fn much_longer_names_give_0_too() {
+    let world = World::new();
+    let mut seed = Seed::new();
+    for length in [257, 511, 512, 5000] {
+        let worked = seed.open_data("f".repeat(length));
+        seed.show(worked);
+    }
+    // The first 255 bytes alone would be a good name.
+    world.file("g".repeat(255), "");
+    let worked = seed.open_data("g".repeat(256));
+    seed.show(worked);
+    world.run(&seed).prints("00000");
+}
