@@ -55,6 +55,19 @@ fn only_words_of_digits_are_numbers() {
 }
 
 #[test]
+fn a_name_may_begin_with_a_large_number() {
+    run("4294967296a 0123456789abcdef 20261221104116_log 7").prints("7\n");
+}
+
+#[test]
+fn a_number_can_lie_anywhere_in_the_stored_text() {
+    // The pointer to its digits carries into the next higher bits.
+    for length in [1020, 2044, 4092, 8188] {
+        run(format!("{} 1234567", "a".repeat(length))).prints("1234567\n");
+    }
+}
+
+#[test]
 fn numbers_above_32_bits_are_refused() {
     let more = "9".repeat(1000);
     for number in [
@@ -74,8 +87,8 @@ fn numbers_above_32_bits_are_refused() {
 
 #[test]
 fn a_message_can_name_a_line_with_many_digits() {
-    let program = "\n".repeat(12_344) + "4294967296";
-    run(program).ends_with(1, "error: line 12345: this number is too big\n");
+    let program = "\n".repeat(70_000) + "4294967296";
+    run(program).ends_with(1, "error: line 70001: this number is too big\n");
 }
 
 #[test]

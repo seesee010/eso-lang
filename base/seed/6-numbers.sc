@@ -17,6 +17,8 @@ proc read_number {
   cells from 32
   -- One digit more than fits, 10 * 4294967295 + 9 needs 36 bits.
   cells long 36
+  cells too_long
+  clear too_long
   word_entry at word
   set at.5
   load_all from at 32 5
@@ -40,14 +42,21 @@ proc read_number {
     add long long twice 36 over
     add long long digit 36 over
     is_value over long.32 0 4
-    if over { } else { fail too_big }
+    -- Only a problem if the rest are digits too. `4294967296a` is a name.
+    if over { } else { set too_long }
     step from 3 32 over
   }
+  and too_long too_long is_number
+  if too_long { fail too_big }
   copy number long 32
 }
 
--- Prints the 32 bits of `print_me`, which is 0 afterwards.
+-- Takes the last digit away from `print_me`.
 cells print_me 32
+cells last_digit 4
+proc take_digit { divide_by_10 print_me last_digit }
+
+-- Prints the 32 bits of `print_me`, which is 0 afterwards.
 proc print_number {
   -- 4294967295 has 10 digits, and the text ends with a 0.
   cells characters (11 * 8)
@@ -55,7 +64,8 @@ proc print_number {
     repeat i 10 {
       const place = characters + (9 - i) * 8
       cells stop
-      divide_by_10 print_me place
+      call take_digit
+      copy place last_digit 4
       assign place.4 3 4
       assign print_at place 32
       is_value stop print_me 0 32

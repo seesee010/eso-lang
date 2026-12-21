@@ -30,7 +30,7 @@ macro add_value d a value n over {
 }
 
 -- Divides the 32 bits of a by 10, one bit after the other from the top, like on
--- paper. The rest is 4 bits.
+-- paper. Afterwards a holds the result. The rest is 4 bits.
 macro divide_by_10 a rest {
   cells part 5
   assign part 0 5
