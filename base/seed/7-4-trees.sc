@@ -82,6 +82,7 @@ proc add_tree {
 -- does not count inside of other brackets.
 const STOP = 6
 cells bracket_level 32 = 1
+cells stop_word 32
 
 -- Whether a hole that is being filled ends at the current token.
 cells is_stop
@@ -112,17 +113,89 @@ macro look_for_hidden d pattern {
 cells match_pattern 32
 cells match_left 32
 
+-- A place can be read many times, once for each pattern that might fit around it.
+-- So `parse` notes what it found. What it finds depends on `wanted`, on the brackets
+-- and on the words that end a hole. Each set of these words has a number.
+const SET_BITS = 10
+const SMALLER_SET = 0
+const ADDED_WORD = 1
+const ADDED_LEVEL = 2
+cells wanted 32
+cells sets (128 * 1024)
+cells next_set 32 = 1
+cells stop_set 32
+proc add_stop_word {
+  cells row 128                 -- the fields above
+  cells is
+  copy row stop_set 32
+  copy row.32 stop_word 32
+  copy row.64 bracket_level 32
+  assign stop_set 1 32
+  loop {
+    cells other 128
+    cells at 32
+    field_at at sets 7 SET_BITS stop_set 0
+    is_same is stop_set next_set 32
+    if is {
+      take_entry stop_set next_set SET_BITS statement_too_long
+      store_all at row 128 7
+    }
+    leave is
+    load_all other at 128 7
+    is_same is other row 128
+    leave is
+    step stop_set 0 32 is
+  }
+}
+
+const NOTE_BITS = 8
+const NOTED_TREE = 5
+const NOTED_END = 6             -- the token after it
+cells notes (256 * 256)
+cells statement_number 32       -- a note is only good for the same statement
+cells noted 160                 -- what all depends on, the fields before NOTED_TREE
+cells note 32
+proc find_note {
+  copy noted token_at 32
+  copy noted.32 wanted 32
+  copy noted.64 stop_set 32
+  copy noted.96 bracket_level 32
+  copy noted.128 statement_number 32
+  assign note 0 32
+  repeat i NOTE_BITS { xor note.i token_at.3.i wanted.i }
+}
+
 -- What binds at least as strong as `wanted`, or 0 for everything.
 const UNIT = 100
-cells wanted 32
 proc parse {
-  cells frame 128
+  cells old 160
+  cells at 32
+  cells is
+  call find_note
+  field_at at notes 8 NOTE_BITS note 0
+  load_all old at 160 8
+  is_same is old noted 160
+  if is {
+    cells end 32
+    cells none 32
+    get tree 32 notes 8 NOTE_BITS note NOTED_TREE
+    get end 32 notes 8 NOTE_BITS note NOTED_END
+    is_zero is tree 32
+    if is { } else { put_tree tree SIBLING none 32 }
+    return_to end
+  } else { call parse_new }
+}
+proc parse_new {
+  cells frame 160
+  const start = frame.128
   const least = frame
   const left = frame.32
   const candidate = frame.64
   const begin = frame.96
-  enter frame 128
+  cells at 32
+  enter frame 160
   copy least wanted 32
+  copy start token_at 32
   call parse_unit
   copy left tree 32
   loop {
@@ -158,7 +231,16 @@ proc parse {
     copy left tree 32
   }
   copy tree left 32
-  exit frame 128
+  copy wanted least 32
+  copy begin token_at 32
+  copy token_at start 32
+  call find_note
+  copy token_at begin 32
+  field_at at notes 8 NOTE_BITS note 0
+  store_all at noted 160 8
+  put notes 8 NOTE_BITS note NOTED_TREE tree 32
+  put notes 8 NOTE_BITS note NOTED_END token_at 32
+  exit frame 160
 }
 
 -- Something that needs no operator: a number, a name, brackets, a block, or a
@@ -290,11 +372,12 @@ cells four 3 = 4
 proc match {
   cells frame 256
   const pattern_now = frame
+  const old_set = frame.207      -- 32 cells
+  const stop_now = frame.160
   const first = frame.32
   const last = frame.64
   const begin = frame.96
   const old_stop = frame.128
-  const stop_word = frame.160
   const index = frame.192
   const level = frame.196        -- 8 cells
   const has_left = frame.204
@@ -304,6 +387,7 @@ proc match {
   cells is
   enter frame 256
   copy pattern_now match_pattern 32
+  copy old_set stop_set 32
   copy first match_left 32
   copy last match_left 32
   copy begin token_at 32
@@ -311,6 +395,9 @@ proc match {
   not has_left is
   assign index 0 4
   if has_left {
+    cells none 32
+    -- A pattern that did not fit may have given it one.
+    put_tree first SIBLING none 32
     step index 0 4 is
     get_tree begin 32 first BEGINS_AT
   }
@@ -349,18 +436,24 @@ proc match {
       is_value has_stop following.13 FIXED 3
       get_pattern wanted 32 pattern_now LEVEL
       step wanted 0 32 is
-      if has_left { } else {
-        if has_stop { assign wanted 1 32 } else { assign wanted UNIT 32 }
+      if has_stop { assign wanted 1 32 } else {
+        if has_left { } else { assign wanted UNIT 32 }
       }
       if is_rest_hole { assign wanted 0 32 }
       if has_stop {
         assign stop_word 0 32
         copy stop_word following WORD_BITS
+        copy stop_now stop_word 32
         get_word old_stop 32 stop_word STOP
-        put_word stop_word STOP bracket_level 32
+        is_same is old_stop bracket_level 32
+        if is { } else {
+          put_word stop_word STOP bracket_level 32
+          call add_stop_word
+        }
       }
       call parse
-      if has_stop { put_word stop_word STOP old_stop 32 }
+      if has_stop { put_word stop_now STOP old_stop 32 }
+      copy stop_set old_set 32
       is_zero is tree 32
       if is { } else {
         is_zero is first 32

@@ -21,6 +21,7 @@ cells give_number 32 = 3        -- GIVE, the last one that only takes values
 proc parse_statement {
   cells is
   is_less is_base token_at main_start 32
+  step statement_number 0 32 is
   assign stuck_at 0 32
   assign wanted 0 32
   call parse
