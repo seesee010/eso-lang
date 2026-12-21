@@ -123,6 +123,42 @@ fn characters_without_a_meaning_are_refused() {
 }
 
 #[test]
+fn control_characters_are_refused_in_a_text() {
+    // Read as an end, the 0 would make one word of these two.
+    run(b"\"a\0b\" \"a\0xdw\"").ends_with(1, "error: a character that means nothing\n");
+    for byte in (0..32).chain([127]) {
+        let program = [b'"', byte, b'"'];
+        match byte {
+            b'\t' => run(program).prints("\"\t\"\n"),
+            b'\n' => run(program).ends_with(1, "error: this text does not end\n"),
+            _ => run(program).ends_with(1, "error: a character that means nothing\n"),
+        }
+    }
+}
+
+#[test]
+fn every_visible_character_has_its_kind() {
+    for byte in (b'!'..=b'~').chain(128..=255) {
+        let program = [b'a', byte, b'+', byte, b'a'];
+        let parts: &[&[u8]] = match byte {
+            b'(' | b')' | b'[' | b']' | b'{' | b'}' | b';' | b',' => &[b"a", &program[1..2], b"+"],
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | 128.. => {
+                &[&program[..2], b"+", &program[3..]]
+            }
+            // Between two quotes stands a text, and all others are symbols.
+            _ => &[b"a", &program[1..4]],
+        };
+        let mut lines = parts.join(&b'\n');
+        lines.push(b'\n');
+        if byte == b'a' {
+            // `aa` stands there twice.
+            lines = b"aa\n+\n".to_vec();
+        }
+        assert_eq!(run(program).output, lines, "for the byte {byte}");
+    }
+}
+
+#[test]
 fn there_is_room_for_16383_words() {
     let mut words: Vec<String> = (0..16_383).map(|n| format!("w{n}")).collect();
     // Many of them share a list, and all of them have to be found again.

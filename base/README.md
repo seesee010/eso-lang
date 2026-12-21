@@ -47,12 +47,14 @@ The tests are in `seedc/tests/words.rs`.
 - `--` starts a comment up to the end of the line, except in a text.
 - `:=>{` is two words, but `?>$` is one. Where a symbol really ends depends on
   the patterns that exist, so level 7 cuts it.
-- There is room for 16383 words and 512 KiB of text.
+- There is room for 16383 different words. Their texts share 512 KiB, with one
+  more byte for the end of each. A word needs that room while it is read, even if
+  it is known already.
 
 | Message | When |
 |---------|------|
 | `error: this text does not end` | the line or the file ends first |
-| `error: a character that means nothing` | a control character |
+| `error: a character that means nothing` | a control character, also in a text. Only a tab is fine there |
 | `error: too many words` | words or text do not fit |
 
 They go to stdout, because the core has no way to write to stderr. The exit code

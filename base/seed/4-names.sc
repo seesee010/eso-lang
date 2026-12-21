@@ -95,12 +95,20 @@ proc take_symbols {
   }
 }
 
--- A text ends on its line. The quotes and backslashes stay in it.
+cells controls 256
+add_range controls 0 31
+set controls.127
+clear controls.'\t'
+
+-- A text ends on its line. The quotes and backslashes stay in it. Control
+-- characters are refused, most of all the 0 that ends every stored text.
 proc check_text {
   cells bad
   if done { fail no_end }
   is_character bad character '\n'
   if bad { fail no_end }
+  is_in bad controls character
+  if bad { fail unknown }
 }
 proc take_text {
   call take
