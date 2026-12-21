@@ -280,3 +280,348 @@ fn o_fails_when_the_last_flush_fails() {
         );
     }
 }
+
+// f and z
+
+#[test]
+fn f_opens_a_file_and_says_so() {
+    let world = World::new();
+    world.file("some file.txt", "hello");
+    let mut seed = Seed::new();
+    let worked = seed.open_data("some file.txt");
+    seed.show(worked).run(format!("i{FREE};o{FREE};"));
+    world.run(&seed).prints("1h");
+}
+
+#[test]
+fn f_gives_0_for_what_it_can_not_open_and_leaves_the_files_alone() {
+    let world = World::new();
+    world.folder("folder").file("file", "");
+    let mut seed = Seed::new();
+    for name in ["missing", "folder", "", "file/below", "missing/below", "."] {
+        for is_code in [false, true] {
+            // The answer has to be written, not just left at 0.
+            let answer = seed.fresh(1);
+            let at = seed.fresh(800);
+            seed.bytes(at, name.as_bytes()).run(format!(
+                "n{answer},0,0;f{at},{answer},{};",
+                u32::from(is_code)
+            ));
+            seed.show(answer);
+        }
+    }
+    seed.run(format!("i{FREE};o{FREE};"));
+    world.run_main(&seed, b"M").prints("000000000000M");
+}
+
+#[cfg(unix)]
+#[test]
+fn f_gives_0_without_permission() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::new();
+    world.file("secret", "x");
+    let path = world.path().join("secret");
+    std::fs::set_permissions(&path, PermissionsExt::from_mode(0o000)).unwrap();
+    if std::fs::File::open(&path).is_ok() {
+        return; // root may read everything
+    }
+    let mut seed = Seed::new();
+    let worked = seed.open_data("secret");
+    seed.show(worked);
+    world.run(&seed).prints("0");
+}
+
+/// Not every file system takes such a name, so the test asks first.
+#[cfg(unix)]
+#[test]
+fn f_takes_names_as_raw_bytes() {
+    use std::os::unix::ffi::OsStrExt;
+    let name = b"\xff\xfe \x01";
+    let world = World::new();
+    let path = world.path().join(std::ffi::OsStr::from_bytes(name));
+    if std::fs::write(path, "r").is_err() {
+        return;
+    }
+    let mut seed = Seed::new();
+    seed.open_data(name);
+    seed.run(format!("i{FREE};o{FREE};"));
+    world.run(&seed).prints("r");
+}
+
+#[test]
+fn f_looks_in_the_working_directory_and_not_next_to_the_seed() {
+    let world = World::new();
+    let mut seed = Seed::new();
+    seed.open_data("data");
+    seed.run(format!("i{FREE};o{FREE};"));
+    world.folder("other").folder("work");
+    world.file("other/base.seed", seed.text());
+    world.file("other/main.eso", "").file("other/data", "wrong");
+    world.file("work/data", "right");
+    let mut command = world.command();
+    command
+        .current_dir(world.path().join("work"))
+        .args(["../other/base.seed", "../other/main.eso"]);
+    finish(&mut command).prints("r");
+}
+
+#[test]
+fn f_opens_the_same_file_twice_from_the_start() {
+    let world = World::new();
+    world.file("data", "12");
+    let mut seed = Seed::new();
+    let read = format!("i{FREE};o{FREE};");
+    seed.open_data("data");
+    seed.run(&read);
+    seed.open_data("data");
+    seed.run(&read).run("z;").run(&read);
+    world.run(&seed).prints("112");
+}
+
+/// If `m[d]` was written first, the 1 for "worked" would turn data into code.
+#[test]
+fn f_reads_s_before_it_writes_d_when_both_are_the_same_cell() {
+    let world = World::new();
+    world.file("file", "");
+    for (before, layer) in [("", 1), ("n2000,0,0;", 2)] {
+        let mut seed = Seed::after_boot();
+        let name = seed.fresh(40);
+        seed.bytes(name, b"file")
+            .run(before)
+            .run(format!("f{name},{FREE},{FREE};"))
+            .show(FREE)
+            .define(1, "z;")
+            .run("c1;e;");
+        world.run(&seed).prints_and_fails(
+            "1",
+            &format!("layer {layer} tried to close a file, only base may"),
+        );
+    }
+}
+
+#[test]
+fn z_closes_main_too_and_then_has_nothing_to_close() {
+    let mut seed = Seed::new();
+    seed.run(format!("z;o{A};z;"));
+    run(&seed).prints_and_fails("A", "there is no file to close");
+}
+
+// q and e
+
+#[test]
+fn q_exits_with_the_code_and_writes_the_output_first() {
+    for code in [0, 1, 2, 128, 255] {
+        let mut seed = Seed::new();
+        seed.number(FREE, code, 8)
+            .run(format!("o{A};q{FREE};o{B};"));
+        run(&seed).exits(i32::try_from(code).unwrap(), "A", "");
+    }
+}
+
+#[test]
+fn q_uses_8_cells_only() {
+    let mut seed = Seed::new();
+    seed.number(FREE, 0x107, 9).run(format!("q{FREE};"));
+    run(&seed).exits(7, "", "");
+}
+
+#[test]
+fn q_works_inside_a_call() {
+    let mut seed = Seed::new();
+    seed.number(FREE, 3, 8)
+        .define(1, format!("q{FREE};e;"))
+        .run(format!("c1;o{A};e;"));
+    run(&seed).exits(3, "", "");
+}
+
+#[test]
+fn e_without_a_caller_is_done() {
+    let mut seed = Seed::new();
+    seed.run(format!("o{A};e;o{B};"));
+    run(&seed).prints("A");
+}
+
+#[test]
+fn e_returns_behind_the_call() {
+    let mut seed = Seed::new();
+    seed.define(1, format!("o{A};c2;o{A};e;"))
+        .define(2, format!("o{B};e;"))
+        .run(format!("c1;o{C};c2;e;"));
+    run(&seed).prints("ABACB");
+}
+
+#[test]
+fn running_past_the_last_instruction_is_done() {
+    let mut seed = Seed::new();
+    seed.run(format!("o{A};"));
+    run(&seed).prints("A");
+}
+
+#[test]
+fn running_past_the_last_instruction_inside_a_call_is_done_too() {
+    let mut seed = Seed::new();
+    seed.define(1, format!("o{A};")).run(format!("c1;o{B};e;"));
+    run(&seed).prints("A");
+}
+
+// a, d and c
+
+#[test]
+fn a_puts_code_behind_the_seed() {
+    let mut seed = Seed::new();
+    seed.append(format!("o{B};")).run(format!("o{A};"));
+    run(&seed).prints("AB");
+}
+
+#[test]
+fn a_copies_the_instruction() {
+    let mut seed = Seed::new();
+    let at = seed.fresh(104);
+    let pointer = seed.store(at, &format!("o{A};")).pointer(at);
+    // Afterwards the cells turn into something else.
+    seed.run(format!("a{pointer};n{at},{at},{at};n{},0,0;", at + 40));
+    run(&seed).prints("A");
+}
+
+#[test]
+fn a_ignores_operands_that_the_instruction_does_not_have() {
+    let mut seed = Seed::new();
+    seed.append(format!("o{A},4294967295,4294967295;"))
+        .append("e4294967295,1,2;");
+    run(&seed).prints("A");
+}
+
+#[test]
+fn a_takes_operands_up_to_32_bits() {
+    let mut seed = Seed::new();
+    seed.append("c4294967295;");
+    run(&seed).fails("is not defined (4294967295)");
+}
+
+#[test]
+fn a_and_d_work_from_appended_code() {
+    let mut seed = Seed::new();
+    let print = seed.stored(&format!("o{A};"));
+    let end = seed.stored("e;");
+    seed.define(1, format!("d2;a{print};a{end};e;"))
+        .run("c1;c2;c2;e;");
+    run(&seed).prints("AA");
+}
+
+#[test]
+fn every_instruction_works_when_appended() {
+    let world = World::new();
+    world.file("data", "x");
+    let mut seed = Seed::new();
+    let name = seed.fresh(40);
+    seed.bytes(name, b"data").number(FREE + 50, 9, 8);
+    let to = seed.pointer(FREE + 30);
+    let print = seed.stored(&format!("o{B};"));
+    let end = seed.stored("e;");
+    let (byte, copy) = (FREE + 10, FREE + 40);
+    seed.define(1, format!("n{FREE},0,0;j{FREE},1;o{C};l1;"))
+        .append(format!("w{to},{FREE};r{copy},{to};j{copy},2;o{C};l2;"))
+        .append(format!("f{name},{FREE},0;i{byte};o{byte};z;"))
+        .append(format!("d2;a{print};a{end};x2;g{BORDER};c2;e;"))
+        .run(format!("c1;i{byte};o{byte};"))
+        .define(3, format!("q{};", FREE + 50))
+        .run("c3;e;");
+    world.run_main(&seed, b"m").exits(9, "xBm", "");
+}
+
+#[test]
+fn d_without_code_behind_it_is_an_empty_definition() {
+    let mut seed = Seed::new();
+    seed.run(format!("d1;c1;o{A};"));
+    run(&seed).prints("");
+}
+
+#[test]
+fn d_can_give_two_names_to_the_same_code() {
+    let mut seed = Seed::new();
+    seed.run("d1;")
+        .define(2, format!("o{A};e;"))
+        .run("c1;c2;e;");
+    run(&seed).prints("AA");
+}
+
+#[test]
+fn d_again_replaces_an_unlocked_definition() {
+    let mut seed = Seed::new();
+    seed.define(1, format!("o{A};e;"))
+        .define(2, "c1;e;")
+        .run("c2;")
+        .define(1, format!("o{B};e;"))
+        .run("c2;c1;e;");
+    run(&seed).prints("ABB");
+}
+
+#[test]
+fn c_of_an_unused_definition_fails() {
+    run_text("c5;").fails("is not defined (5)");
+}
+
+// x
+
+#[test]
+fn x_locks_a_definition_that_can_still_be_called() {
+    let mut seed = Seed::new();
+    seed.define(1, format!("o{A};e;")).run("x1;c1;d1;");
+    run(&seed).prints_and_fails("A", "can not change (1)");
+}
+
+#[test]
+fn x_twice_is_no_error() {
+    let mut seed = Seed::new();
+    seed.define(1, format!("o{A};e;")).run("x1;x1;c1;e;");
+    run(&seed).prints("A");
+}
+
+#[test]
+fn x_locks_only_the_definition_it_names() {
+    let mut seed = Seed::new();
+    seed.run("d1;d2;d3;x2;d1;d3;d2;");
+    run(&seed).fails("can not change (2)");
+}
+
+#[test]
+fn x_of_an_unused_definition_fails() {
+    run_text("x5;").fails("nothing to lock (5)");
+}
+
+// The command line
+
+#[test]
+fn wrong_number_of_arguments_shows_the_usage() {
+    let world = World::new();
+    world.file("a", "").file("b", "").file("c", "");
+    for arguments in [&[][..], &["a"], &["a", "b", "c"]] {
+        world
+            .run_arguments(arguments)
+            .exits(2, "", "usage: eso-core base.seed main.eso\n");
+    }
+}
+
+#[test]
+fn a_missing_base_or_program_is_named() {
+    let world = World::new();
+    world.file("base.seed", "").file("main.eso", "");
+    world
+        .run_arguments(&["no/base", "main.eso"])
+        .fails("can not open base (no/base)");
+    world
+        .run_arguments(&["base.seed", "no main"])
+        .fails("can not open program (no main)");
+}
+
+#[test]
+fn a_folder_is_no_base_and_no_program() {
+    let world = World::new();
+    world.file("base.seed", "").file("main.eso", "").folder("x");
+    world
+        .run_arguments(&["x", "main.eso"])
+        .fails("can not open base (x)");
+    world
+        .run_arguments(&["base.seed", "x"])
+        .fails("can not open program (x)");
+}
