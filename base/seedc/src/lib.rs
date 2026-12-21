@@ -25,3 +25,16 @@ pub struct Source<'text> {
     pub name: &'text str,
     pub text: &'text str,
 }
+
+/// Compiles files as if they were one, in the given order.
+///
+/// # Errors
+///
+/// The first thing that is wrong in the files.
+pub fn compile(sources: &[Source]) -> Result<String, Error> {
+    let mut program = Vec::new();
+    for source in sources {
+        program.extend(parser::parse(source)?);
+    }
+    compiler::compile(&program)
+}
