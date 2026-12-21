@@ -53,4 +53,6 @@ Every instruction, rule and error message is in [core/README.md](core/README.md)
 
 ## License
 
-[Mozilla Public License 2.0](LICENSE)
+[Mozilla Public License 2.0](LICENSE), with one exception:
+[eso_rt.h](core/c/eso_rt.h) becomes part of every program made with eso, so it is
+under 0BSD. Your programs carry no conditions from us.
