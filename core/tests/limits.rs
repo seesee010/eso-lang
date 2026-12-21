@@ -8,7 +8,7 @@
 #[allow(dead_code, reason = "every test file uses another part of it")]
 mod common;
 
-use common::{A, B, C, CELLS, FREE, LAST, ONE, Seed, World, ZERO, run, run_text};
+use common::{A, B, C, CELLS, FREE, FileKind, LAST, ONE, Seed, World, ZERO, run, run_text};
 use std::fmt::Write as _;
 
 /// Addresses close to 2^32, where a sum of 32 bits would wrap around to 0.
@@ -356,9 +356,9 @@ fn calls_one_after_the_other_have_no_limit() {
 // Files
 
 /// Opens `count` files on top of each other and shows the last answer.
-fn open_files(count: usize, code: bool) -> Seed {
+fn open_files(count: usize, kind: FileKind) -> Seed {
     let mut seed = Seed::new();
-    let worked = seed.open("file", code);
+    let worked = seed.open("file", kind);
     let again = seed.text().lines().last().unwrap().to_owned();
     for _ in 1..count {
         seed.run(format!("n{worked},{ONE},{ONE};")).run(&again);
@@ -371,10 +371,10 @@ fn open_files(count: usize, code: bool) -> Seed {
 fn files_go_up_to_64_with_main() {
     let world = World::new();
     world.file("file", "");
-    for code in [false, true] {
-        world.run(&open_files(63, code)).prints("1");
+    for kind in [FileKind::Data, FileKind::Code] {
+        world.run(&open_files(63, kind)).prints("1");
         world
-            .run(&open_files(64, code))
+            .run(&open_files(64, kind))
             .fails("too many files (64)");
     }
 }

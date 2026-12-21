@@ -7,10 +7,10 @@
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{self, Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{env, thread};
 
 /// Number of cells in the world, so also the first address outside of it.
 pub const CELLS: u32 = 16_777_216;
@@ -35,6 +35,13 @@ const SLOT: u32 = 8_000_000;
 const SLOT_POINTER: u32 = 8_000_104;
 const INSTRUCTION: u32 = 104;
 const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// What `f` takes a file for.
+#[derive(Clone, Copy)]
+pub enum FileKind {
+    Data,
+    Code,
+}
 
 /// Writes a seed. Helpers that prepare cells only set the 1 bits, so they need
 /// cells that are still 0, and they have to stand where they really run.
@@ -83,8 +90,15 @@ impl Seed {
 
     /// Stores a number, lowest bit first.
     pub fn number(&mut self, at: u32, value: u32, bits: u32) -> &mut Self {
-        for bit in (0..bits).filter(|bit| value >> bit & 1 == 1) {
-            self.run(format!("n{},0,0;", at + bit));
+        self.ones(at, u128::from(value), bits)
+    }
+
+    /// Sets the cells where `value` has a 1 bit.
+    fn ones(&mut self, at: u32, value: u128, bits: u32) -> &mut Self {
+        for bit in 0..bits {
+            if value >> bit & 1 == 1 {
+                self.run(format!("n{},0,0;", at + bit));
+            }
         }
         self
     }
@@ -106,11 +120,7 @@ impl Seed {
 
     /// Stores one instruction the way `a` wants it.
     pub fn store(&mut self, at: u32, instruction: &str) -> &mut Self {
-        let bits = encode(instruction);
-        for bit in (0..INSTRUCTION).filter(|bit| bits >> bit & 1 == 1) {
-            self.run(format!("n{},0,0;", at + bit));
-        }
-        self
+        self.ones(at, encode(instruction), INSTRUCTION)
     }
 
     /// Stores one instruction in fresh cells and returns the operand for `a`.
@@ -143,22 +153,26 @@ impl Seed {
     }
 
     /// Opens a file with `f` and returns the cell that says if it worked.
-    pub fn open(&mut self, name: impl AsRef<[u8]>, is_code: bool) -> u32 {
+    pub fn open(&mut self, name: impl AsRef<[u8]>, kind: FileKind) -> u32 {
         let name = name.as_ref();
         let length = u32::try_from(name.len()).unwrap();
         let at = self.fresh(8 * (length + 1));
         let worked = self.fresh(1);
+        let is_code = match kind {
+            FileKind::Data => ZERO,
+            FileKind::Code => ONE,
+        };
         self.bytes(at, name)
-            .run(format!("f{at},{worked},{};", u32::from(is_code)));
+            .run(format!("f{at},{worked},{is_code};"));
         worked
     }
 
     pub fn open_code(&mut self, name: impl AsRef<[u8]>) -> u32 {
-        self.open(name, true)
+        self.open(name, FileKind::Code)
     }
 
     pub fn open_data(&mut self, name: impl AsRef<[u8]>) -> u32 {
-        self.open(name, false)
+        self.open(name, FileKind::Data)
     }
 
     /// Prints a cell as the character 0 or 1.
@@ -183,12 +197,10 @@ impl Seed {
 fn encode(instruction: &str) -> u128 {
     let (op, operands) = instruction.trim_end_matches(';').split_at(1);
     let mut bits = u128::from(op.as_bytes()[0]);
-    for (operand, shift) in operands
-        .split(',')
-        .filter(|operand| !operand.is_empty())
-        .zip([8, 40, 72])
-    {
-        bits |= u128::from(operand.parse::<u32>().unwrap()) << shift;
+    let operands = operands.split(',').filter(|operand| !operand.is_empty());
+    for (operand, shift) in operands.zip([8, 40, 72]) {
+        let operand: u32 = operand.parse().unwrap();
+        bits |= u128::from(operand) << shift;
     }
     bits
 }
@@ -202,9 +214,9 @@ impl World {
     pub fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        let folder = std::env::temp_dir().join(format!(
+        let folder = env::temp_dir().join(format!(
             "eso-core-{}-{}-{}",
-            std::process::id(),
+            process::id(),
             time.as_nanos(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
