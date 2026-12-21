@@ -5,11 +5,13 @@
 //! in `machine`. Everything that can go wrong is one variant of [`Error`].
 
 mod error;
+mod input;
 mod instruction;
 mod seed;
 mod world;
 
 pub use error::Error;
+pub use input::open_file;
 
 /// Number of cells in the world.
 pub const CELLS: u32 = 16_777_216;
