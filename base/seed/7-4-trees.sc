@@ -77,6 +77,19 @@ proc add_tree {
   put_tree tree BEGINS_AT new_begin 32
 }
 
+-- A tree can be part of several patterns until one of them fits. Each has siblings
+-- of its own, so each needs a copy.
+proc copy_tree {
+  cells row 160                 -- the fields above
+  cells at 32
+  field_at at trees 8 TREE_BITS tree 0
+  load_all row at 160 8
+  assign row.96 0 32
+  take_entry tree next_tree TREE_BITS statement_too_long
+  field_at at trees 8 TREE_BITS tree 0
+  store_all at row 160 8
+}
+
 -- A hole ends where the next fixed text of its pattern begins. The field STOP of
 -- that word holds how many brackets were open then, plus one, because the text
 -- does not count inside of other brackets.
@@ -148,10 +161,10 @@ proc add_stop_word {
   }
 }
 
-const NOTE_BITS = 8
+const NOTE_BITS = 10
 const NOTED_TREE = 5
 const NOTED_END = 6             -- the token after it
-cells notes (256 * 256)
+cells notes (256 * 1024)
 cells statement_number 32       -- a note is only good for the same statement
 cells noted 160                 -- what all depends on, the fields before NOTED_TREE
 cells note 32
@@ -162,7 +175,11 @@ proc find_note {
   copy noted.96 bracket_level 32
   copy noted.128 statement_number 32
   assign note 0 32
-  repeat i NOTE_BITS { xor note.i token_at.3.i wanted.i }
+  -- The lower bits of the set are the ones that differ.
+  repeat i NOTE_BITS {
+    xor note.i token_at.3.i wanted.i
+    xor note.i note.i stop_set.(NOTE_BITS - 1 - i)
+  }
 }
 
 -- What binds at least as strong as `wanted`, or 0 for everything.
@@ -177,11 +194,8 @@ proc parse {
   is_same is old noted 160
   if is {
     cells end 32
-    cells none 32
     get tree 32 notes 8 NOTE_BITS note NOTED_TREE
     get end 32 notes 8 NOTE_BITS note NOTED_END
-    is_zero is tree 32
-    if is { } else { put_tree tree SIBLING none 32 }
     return_to end
   } else { call parse_new }
 }
@@ -395,9 +409,10 @@ proc match {
   not has_left is
   assign index 0 4
   if has_left {
-    cells none 32
-    -- A pattern that did not fit may have given it one.
-    put_tree first SIBLING none 32
+    copy tree first 32
+    call copy_tree
+    copy first tree 32
+    copy last tree 32
     step index 0 4 is
     get_tree begin 32 first BEGINS_AT
   }
@@ -456,6 +471,7 @@ proc match {
       copy stop_set old_set 32
       is_zero is tree 32
       if is { } else {
+        call copy_tree
         is_zero is first 32
         if is { copy first tree 32 } else { put_tree last SIBLING tree 32 }
         copy last tree 32

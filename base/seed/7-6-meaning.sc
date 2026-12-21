@@ -22,6 +22,7 @@ proc parse_statement {
   cells is
   is_less is_base token_at main_start 32
   step statement_number 0 32 is
+  assign next_set 1 32
   assign stuck_at 0 32
   assign wanted 0 32
   call parse
