@@ -113,6 +113,24 @@ fn a_changed_definition_keeps_its_level() {
 }
 
 #[test]
+fn a_level_can_be_changed() {
+    run("$a & $b z 90 :=> ^ ~($a !& $b)\n# !> 6 & 2 + 1").prints("3\n");
+    run("$a <+> $b :=> ^ 1\n$a <+> $b z 90 :=> ^ $a - $b\n# !> 9 - 3 <+> 1").prints("7\n");
+}
+
+#[test]
+fn a_program_does_not_change_base() {
+    // `+` uses `&`, `|`, `sum`, `carry` and `i`, but its own ones.
+    run("$a & $b :=> ^ $a | $b\n# !> 1 + 1; # !> 1 & 2").prints("2\n3\n");
+    run("$a | $b z 99 :=> ^ 0\n# !> 1 + 1").prints("2\n");
+    run("sum :=> ^ 5\ncarry :=> ^ 1\ni :=> ^ 3\n# !> 1 + sum").prints("6\n");
+    // `-` still uses the old `+`.
+    run("$a + $b :=> ^ $a - $b\n# !> 5 + 3").prints("2\n");
+    // The type decides everywhere, because its values can be everywhere.
+    run("<nib> :=> [4] {\n  ~$x :=> ^ 7\n}\n# !> <nib> & <nib>").prints("7\n");
+}
+
+#[test]
 fn the_best_pattern_wins() {
     // The longer text.
     run("a $x :=> ^ 1\na $x b :=> ^ 2\na $x c :=> ^ 3\n# !> a 0\n# !> a 0 b\n# !> a 0 c")
@@ -123,6 +141,24 @@ fn the_best_pattern_wins() {
     run("ab $x $y :=> ^ 1\na b $x :=> ^ 2\n# !> a b 0").prints("2\n");
     run("a $x..  :=> ^ 1\na $x :=> ^ 2\n# !> a 3").prints("2\n");
     run("a $x :=> ^ 1\na $y :=> ^ 2\n# !> a 3").prints("2\n");
+    run("a $x :=> ^ 1\na $x.. :=> ^ 2\na $x :=> ^ 3\n# !> a 0").prints("3\n");
+    // Each one is in the list only once, or this would never end.
+    fails(
+        "a $x :=> ^ 1\na $x.. :=> ^ 2\na $x :=> ^ 3\n# !> a )",
+        "line 4: ')' makes no sense here",
+    );
+}
+
+#[test]
+fn going_back_takes_no_time() {
+    let program = format!(
+        "f $a g :=> ^ $a\nf $a :=> ^ $a + 1\n# !> {}0",
+        "f ".repeat(100)
+    );
+    run(program).prints("100\n");
+    // What the first pattern has read is not left over for the second.
+    let nib = "$a ! $b ? :=> ^ 1\n<nib> :=> [4] {\n  $a ! :=> ^ 9\n}\n";
+    run(format!("{nib}# !> <nib> ! - 6")).prints("3\n");
 }
 
 #[test]
@@ -130,6 +166,12 @@ fn a_hole_ends_where_the_text_of_its_pattern_goes_on() {
     let program = "$a if $c else $b z 20 :=> ^ $a + $c + $b\n";
     run(format!("{program}# !> 1 if 2 + 3 else 4 + 5")).prints("15\n");
     run(format!("{program}# !> 1 if (2 if 3 else 4) else 5")).prints("15\n");
+    // Also in the middle of an operator, whatever its level is.
+    let program = "$x == $y z 40 :=> ^ $x - $y\n$a jf $c else $b :=> ^ $a + $c + $b\n";
+    run(format!("{program}# !> 1 jf 2 == 2 else 5")).prints("6\n");
+    // The inner pattern has the same text, and the outer one still needs it.
+    run("a $x b :=> ^ $x\nb :=> ^ 7\n# !> a a 1 b b").prints("1\n");
+    run("a $x b :=> ^ $x\nb :=> ^ 7\n# !> a (a 1 b) b").prints("1\n");
     // Afterwards the text is an ordinary word again.
     run("a $x b :=> ^ $x\n# b <~ 5\n# !> a 1 b + b").prints("6\n");
     // A prefix takes one thing only, unless the hole has `..`.
@@ -153,6 +195,16 @@ fn definitions_can_have_a_block() {
     run("f $x :=> {\n  ^ 1\n  !> 2\n}\n# !> f 0").prints("1\n");
     // What it uses may come later.
     run("f $x :=> { ^ g $x }\ng $x :=> ^ $x + 1\n# !> f 1").prints("2\n");
+    // `#` changes nothing, definitions are always for the compiler.
+    run("# f $x :=> ^ $x\n# !> f 3").prints("3\n");
+    // Without `^` there is no value.
+    fails("f $x :=> $x + 1\n# !> f 1", "line 2: this gives no value");
+    // Every statement of a block can be as long as if it was alone.
+    let block = "  y <~ (((((((((y)))))))))\n".repeat(1500) + &"  y <~ y !& y\n".repeat(1500);
+    run(format!(
+        "f $x :=> {{\n  y <~ $x\n{block}  ^ y\n}}\n# !> f 5"
+    ))
+    .prints("5\n");
     // A change counts for everything that is used after it.
     run("g $x :=> ^ 1\nf $x :=> { ^ g $x }\n# !> f 0\ng $x :=> ^ 2\n# !> f 0").prints("1\n2\n");
 }
@@ -189,6 +241,9 @@ fn single_bits_can_be_used() {
 fn a_loop_includes_both_ends() {
     run("# @> i : 2 .. 4 { !> i }").prints("2\n3\n4\n");
     run("# @> i : 2..1 { !> i }").prints("");
+    // The name belongs to the loop, and what the block makes does not.
+    run("# i <~ 9; # @> i : 1..2 { x <~ i }; # !> i; # !> x").prints("9\n2\n");
+    run("# @> i : 0..1023 { @> j : 0..0 { } }").prints("");
     run("# x <~ 0; # @> i : 1..100 { x <~ x + i }; # !> x").prints("5050\n");
 }
 
@@ -216,6 +271,17 @@ fn mistakes_are_explained() {
         ),
         ("# !> x", "'x' is not defined"),
         ("# !> 1 +", "this statement is not finished"),
+        ("# !> 1 +\n2", "this statement is not finished"),
+        ("# @> i : 0..3\n{ }", "this statement is not finished"),
+        ("f $x :=>\n1", "this statement is not finished"),
+        ("# foo bar", "'foo' is not defined"),
+        ("# 5.0 <~ <bit>", "there is nothing to assign to here"),
+        ("f $x :=> $x.0 <~ <bit>; # f 1", "'$x' can not change here"),
+        (
+            "f $x :=> { $x.0 <~ <bit> }; # f 1",
+            "'$x' can not change here",
+        ),
+        ("f $&x.. :=> 1", "only base can use '$&' and '$*' for now"),
         ("# !> 1 + )", "')' makes no sense here"),
         ("# !> 1 2", "'2' makes no sense here"),
         ("# !> (1 + 2", "this bracket does not end"),
@@ -308,6 +374,12 @@ fn only_what_does_not_fit_is_refused() {
     let hole = |count| format!("f{} :=> ^ 1", " $a".repeat(count));
     run(hole(14)).prints("");
     fails(&hole(15), "line 1: this pattern has too many parts");
+
+    // The core has room for 1048576 instructions, but that is not its message.
+    let loops = "# @> i : 0..1000 { x <~ x + i }\n".repeat(5);
+    let outcome = run(format!("# x <~ 0\n{loops}"));
+    let message = "error: line 5: the lines with '#' need too much code\n";
+    outcome.ends_with(1, message);
 
     let types = |count| {
         let types = (0..count).map(|n| format!("<t{n}> :=> [1] {{ }}\n"));
