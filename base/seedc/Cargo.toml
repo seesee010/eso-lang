@@ -17,5 +17,5 @@ all = { level = "deny", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
 # The tests run millions of core instructions.
-[profile.dev.package.eso-core]
-opt-level = 3
+[profile.dev]
+opt-level = 2
