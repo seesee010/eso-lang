@@ -19,12 +19,18 @@ proc look_for_comment {
   and at_comment at_comment second
 }
 
--- Goes to the next character that means something.
+-- Goes to the next character that means something. If `lines_count` is set, that
+-- can also be the end of a line.
+cells lines_count
 proc ignore {
   loop {
     cells stop
-    is_in stop blanks character
-    if stop {
+    cells is_blank
+    is_character stop character '\n'
+    and stop stop lines_count
+    leave stop
+    is_in is_blank blanks character
+    if is_blank {
       call advance
     } else {
       call look_for_comment

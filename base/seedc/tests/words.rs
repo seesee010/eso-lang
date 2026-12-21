@@ -158,18 +158,18 @@ fn every_visible_character_has_its_kind() {
 }
 
 #[test]
-fn there_is_room_for_16383_words() {
-    let mut words: Vec<String> = (0..16_383).map(|n| format!("w{n}")).collect();
+fn there_is_room_for_8191_words() {
+    let mut words: Vec<String> = (0..8_191).map(|n| format!("w{n}")).collect();
     // Many of them share a list, and all of them have to be found again.
     run(lines(&words).repeat(2)).prints(lines(&words));
     words.push(String::from("more"));
-    run(lines(&words)).ends_with(1, "error: line 16384: too many words\n");
+    run(lines(&words)).ends_with(1, "error: line 8192: too many words\n");
 }
 
 #[test]
-fn there_is_room_for_512_kib_of_text() {
+fn there_is_room_for_128_kib_of_text() {
     // One more for the 0 behind it.
-    let word = "a".repeat(512 * 1024 - 2);
+    let word = "a".repeat(128 * 1024 - 2);
     lists(&word, &[&word]);
     run(format!("{word}aa")).ends_with(1, "error: line 1: too many words\n");
 }
@@ -177,7 +177,7 @@ fn there_is_room_for_512_kib_of_text() {
 #[test]
 fn a_known_word_takes_no_more_room() {
     let word = "a".repeat(1023);
-    run(format!("{word}\n").repeat(600)).prints(format!("{word}\n"));
+    run(format!("{word}\n").repeat(200)).prints(format!("{word}\n"));
 }
 
 #[test]

@@ -8,12 +8,12 @@
 -- in quotes, a single bracket, `;` or `,`, or a row of other symbols. The same
 -- word always gets the same number. The first one is 1, so 0 means "none".
 
-const WORD_BITS = 14
-const TEXT_BITS = 22
+const WORD_BITS = 13
+const TEXT_BITS = 20
 const HASH_BITS = 12
 
-cells texts (4 * 1048576)        -- 2^TEXT_BITS, 512 KiB of characters
-cells words (64 * 16384)         -- 2^WORD_BITS entries: next word, text
+cells texts 1048576              -- 2^TEXT_BITS, 128 KiB of characters
+cells words (256 * 8192)         -- 2^WORD_BITS entries with eight numbers
 cells first_words (32 * 4096)    -- 2^HASH_BITS lists
 
 cells word 32                    -- what read_word found
@@ -51,9 +51,10 @@ text too_many_words "too many words"
 text no_end "this text does not end"
 text unknown "a character that means nothing"
 
--- Entries have 64 cells and lists 32, so a number only has to be put into the
--- right place of the address.
-macro word_entry at word { cells t 32 = words; copy t.6 word WORD_BITS; copy at t 32 }
+-- Entries have 256 cells and lists 32, so a number only has to be put into the
+-- right place of the address. An entry begins with the number of the next word
+-- in its list and the address of its text. The other six are for later levels.
+macro word_entry at word { cells t 32 = words; copy t.8 word WORD_BITS; copy at t 32 }
 macro list_entry at hash { cells t 32 = first_words; copy t.5 hash HASH_BITS; copy at t 32 }
 
 -- Adds a character to the text that is being read.
@@ -62,14 +63,19 @@ proc put_free {
   step free 3 TEXT_BITS over
   if over { fail too_many_words }
 }
-proc take {
+cells kept 8
+proc keep {
   -- Turning by 3 spreads names that differ only in their digits.
   cells turned HASH_BITS
   repeat i HASH_BITS { copy turned.((i + 3) % HASH_BITS) hash.i 1 }
-  repeat i 8 { xor turned.i turned.i character.i }
+  repeat i 8 { xor turned.i turned.i kept.i }
   copy hash turned HASH_BITS
-  store_all free character 8 3
+  store_all free kept 8 3
   call put_free
+}
+proc take {
+  copy kept character 8
+  call keep
   call advance
 }
 
@@ -153,11 +159,13 @@ proc compare {
   }
 }
 
--- Gives the text at `start` a number, the old one if it has one.
-proc find_word {
+-- Looks for the text at `start`. Clears `is_new` if it is a known word.
+cells is_new
+proc look_up {
   cells list 32
   cells at 32
-  cells is_new
+  cells nothing 8
+  store_all free nothing 8 3
   list_entry list hash
   load_all word list 32 5
   loop {
@@ -168,9 +176,17 @@ proc find_word {
     word_entry at word
     load_all word at 32 5
   }
+}
+
+-- Gives the text at `start` a number, the old one if it has one.
+proc find_word {
+  call look_up
   if is_new {
+    cells list 32
+    cells at 32
     cells next 32
     cells over
+    list_entry list hash
     call put_free
     step last_word 0 WORD_BITS over
     if over { fail too_many_words }
@@ -189,7 +205,6 @@ proc find_word {
 -- Reads the word that starts at `character`.
 proc read_word {
   cells is
-  cells nothing 8
   copy start free 32
   assign hash 0 HASH_BITS
   is_in is names character
@@ -203,6 +218,5 @@ proc read_word {
       }
     }
   }
-  store_all free nothing 8 3
   call find_word
 }
