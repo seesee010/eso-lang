@@ -23,8 +23,7 @@ pub fn open_file(path: &Path) -> Option<File> {
 
 struct OpenFile {
     reader: BufReader<File>,
-    /// `None` for data files.
-    layer: Option<Layer>,
+    layer: Layer,
     /// Remembered, so that a terminal is not asked again after its end.
     ended: bool,
 }
@@ -42,11 +41,11 @@ impl Files {
             stack: Vec::with_capacity(MAX_FILES),
             last_layer: MAIN,
         };
-        files.push(program, Some(MAIN));
+        files.push(program, MAIN);
         files
     }
 
-    fn push(&mut self, file: File, layer: Option<Layer>) {
+    fn push(&mut self, file: File, layer: Layer) {
         self.stack.push(OpenFile {
             reader: BufReader::new(file),
             layer,
@@ -55,8 +54,16 @@ impl Files {
     }
 
     /// Puts a file on top and tells if that worked. Code files opened while
-    /// booting belong to base, later ones get a layer of their own.
-    pub fn open(&mut self, name: &[u8], is_code: bool, booting: bool) -> Result<bool, Error> {
+    /// booting belong to base, later ones get a layer of their own. Data gets
+    /// the layer that opens it, or a library could have its data read with the
+    /// rights of whoever comes next on the stack.
+    pub fn open(
+        &mut self,
+        name: &[u8],
+        is_code: bool,
+        booting: bool,
+        acting: Layer,
+    ) -> Result<bool, Error> {
         let Some(file) = open_file(Path::new(OsStr::from_bytes(name))) else {
             return Ok(false);
         };
@@ -64,11 +71,11 @@ impl Files {
             return Err(Error::TooManyFiles);
         }
         let layer = match (is_code, booting) {
-            (false, _) => None,
-            (true, true) => Some(BASE),
+            (false, _) => acting,
+            (true, true) => BASE,
             (true, false) => {
                 self.last_layer = self.last_layer.checked_add(1).ok_or(Error::TooManyLayers)?;
-                Some(self.last_layer)
+                self.last_layer
             }
         };
         self.push(file, layer);
@@ -87,13 +94,12 @@ impl Files {
         };
         // `bytes` also retries reads that were interrupted by a signal.
         let byte = top.reader.by_ref().bytes().next().transpose();
-        let byte = byte.map_err(|_| Error::CannotRead(top.layer.unwrap_or(BASE)))?;
+        let byte = byte.map_err(|_| Error::CannotRead(top.layer))?;
         top.ended = byte.is_none();
         Ok(byte)
     }
 
-    /// The layer of the topmost code file. Data files above it do not count.
-    pub fn code_layer(&self) -> Option<Layer> {
-        self.stack.iter().rev().find_map(|file| file.layer)
+    pub fn top_layer(&self) -> Option<Layer> {
+        self.stack.last().map(|file| file.layer)
     }
 }

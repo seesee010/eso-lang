@@ -39,7 +39,7 @@ pub enum Error {
     BrokenSeed(usize),
     CannotOpenBase(PathBuf),
     CannotOpenProgram(PathBuf),
-    /// Holds the layer of the file, 0 for data.
+    /// Holds the layer of the file.
     CannotRead(Layer),
     CannotWrite,
 }

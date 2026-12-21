@@ -167,7 +167,7 @@ fn library_mixes_its_calls_with_base_calls() {
     is_not_yours(&seed, 1);
 }
 
-/// Opens a data file, which has no layer, on top of the own code file.
+/// Opens a data file on top of the own code file.
 #[test]
 fn library_hides_its_layer_under_a_data_file() {
     // The lock comes from base, with the data file on top.
@@ -192,6 +192,29 @@ fn library_hides_its_layer_under_a_data_file() {
     seed.open_code("lib");
     seed.open_data("data");
     seed.define(9, "z;").run("c9;");
+    run(&seed).fails("layer 2 tried to close a file, only base may");
+}
+
+/// Leaves a data file open when only main is below it, so that base reads the
+/// text in it with the rights of main.
+#[test]
+fn library_lets_base_read_its_data_as_code_of_main() {
+    let left_open = || {
+        let mut seed = victims();
+        let name = seed.fresh(40);
+        seed.bytes(name, b"data");
+        library(&mut seed, &[(9, &format!("f{name},{FREE},0;e;"))]);
+        // Main's code uses the word of the library.
+        seed.define(10, "c9;e;").run(format!("c10;i{FREE};"));
+        seed
+    };
+    for victim in [1, 2] {
+        let mut seed = left_open();
+        seed.run(format!("x{victim};"));
+        is_not_yours(&seed, victim);
+    }
+    let mut seed = left_open();
+    seed.define(11, "z;").run("c11;");
     run(&seed).fails("layer 2 tried to close a file, only base may");
 }
 

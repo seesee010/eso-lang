@@ -144,7 +144,7 @@ impl<W: Write> Machine<W> {
     }
 
     /// The layer that `a`, `d` and `x` act with: the highest of the running
-    /// instruction's own, the topmost code file's and those of all callers.
+    /// instruction's own, the top file's and those of all callers.
     /// Base works on behalf of whoever wrote the code it reads or was called
     /// by, so it must not lend them its own rights. The same goes for main.
     ///
@@ -154,7 +154,7 @@ impl<W: Write> Machine<W> {
         if self.booting {
             return BASE;
         }
-        let file = self.files.code_layer().unwrap_or(BASE);
+        let file = self.files.top_layer().unwrap_or(BASE);
         own.max(file).max(self.highest_caller())
     }
 
@@ -207,9 +207,10 @@ impl<W: Write> Machine<W> {
     fn open(&mut self, own: Layer, name: u32, result: u32, kind: u32) -> Result<(), Error> {
         let name = self.world.name(name)?;
         let is_code = self.world.bit(kind)? == 1;
+        let acting = self.acting_layer(own);
         let [result] = self.world.writable(own, result)?;
         let opened = match name {
-            Some(name) => self.files.open(&name, is_code, self.booting)?,
+            Some(name) => self.files.open(&name, is_code, self.booting, acting)?,
             None => false,
         };
         *result = u8::from(opened);
@@ -309,22 +310,22 @@ mod tests {
     #[test]
     fn booting_acts_as_base_even_with_main_open() {
         let machine = machine(b"");
-        assert_eq!(machine.files.code_layer(), Some(MAIN));
+        assert_eq!(machine.files.top_layer(), Some(MAIN));
         assert_eq!(machine.acting_layer(BASE), BASE);
     }
 
     #[test]
     fn after_boot_the_highest_layer_counts() {
         let mut machine = machine(b"");
-        machine.files.open(b"/dev/null", true, true).unwrap();
+        machine.files.open(b"/dev/null", true, true, BASE).unwrap();
         machine.booting = false;
         // The file from the boot phase stays base and hides main below it.
         assert_eq!(machine.acting_layer(BASE), BASE);
         machine.files.close().unwrap();
         assert_eq!(machine.acting_layer(BASE), MAIN);
 
-        machine.files.open(b"/dev/null", true, false).unwrap();
-        machine.files.open(b"/dev/null", false, false).unwrap();
+        machine.files.open(b"/dev/null", true, false, MAIN).unwrap();
+        machine.files.open(b"/dev/null", false, false, 2).unwrap();
         assert_eq!(machine.acting_layer(BASE), 2);
         assert_eq!(machine.acting_layer(7), 7);
 

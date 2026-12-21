@@ -66,20 +66,21 @@ fails when it is executed. All seed instructions have layer 0.
 ## Layers
 
 0 is base, 1 the main program, 2 and up are libraries. Higher means fewer
-rights. Every instruction, definition and code file has a layer.
+rights. Every instruction, definition and open file has a layer.
 
-1. Until the first `g` ran, everything is layer 0, also code files opened by `f`.
+1. Until the first `g` ran, everything is layer 0, also files opened by `f`.
    The one exception is the main program: it is open from the start (at the
    bottom of the file stack) and its file always has layer 1.
-2. After that, `a`, `d` and `x` act with the **highest** of three layers:
-   the running instruction's own, the topmost open code file's, and the highest
+2. After that, `a`, `d`, `x` and `f` act with the **highest** of three layers:
+   the running instruction's own, the top open file's, and the highest
    among all callers (the call stack holds the `c` instructions). What does not
    exist does not count.
 3. A file keeps its layer until `z`. Reaching its end changes nothing.
-4. Data files do not count, the code file below them does.
 
 After boot each opened code file gets a new layer: 2, 3, ... up to 255.
-Closing does not give a layer back.
+Closing does not give a layer back. A data file uses none up, it gets the layer
+that `f` acts with. So a library can not have a file read in the name of
+somebody else, even if its own code file was closed long ago.
 
 - `a` stamps the appended instruction with the acting layer.
 - `d` on an unused definition makes the acting layer its owner. Redefining keeps
@@ -120,7 +121,7 @@ code is 1.
 | `error: too many layers (255)` | a code file after layer 255 was given out |
 | `error: seed is broken after instruction (n)` | n = instructions read so far |
 | `error: can not open base (path)`, `error: can not open program (path)` | arguments |
-| `error: can not read a file (layer)` | a read error, layer 0 for data |
+| `error: can not read a file (layer)` | a read error, with the layer of the file |
 | `error: can not write (0)` | stdout is gone |
 
 `x`, `c` with k >= 65536 count as unused, `j` as unknown label.

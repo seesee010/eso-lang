@@ -146,7 +146,7 @@ fn code_files_get_2_3_and_so_on_and_closing_gives_nothing_back() {
 }
 
 #[test]
-fn data_and_missing_files_get_no_layer() {
+fn data_and_missing_files_use_up_no_layer() {
     let mut seed = Seed::after_boot();
     for _ in 0..3 {
         seed.open_data("data");
@@ -156,6 +156,22 @@ fn data_and_missing_files_get_no_layer() {
     }
     seed.open_code("lib");
     stamps(&mut seed, 2);
+}
+
+#[test]
+fn a_data_file_has_the_layer_that_opened_it() {
+    // Main stays below it, so anything lower than 2 would show as 1.
+    let mut seed = Seed::after_boot();
+    let name = seed.fresh(40);
+    seed.bytes(name, b"data");
+    library(&mut seed, &[(9, &format!("f{name},{FREE},0;e;"))]);
+    let start = seed.clone();
+    seed.run("c9;");
+    stamps(&mut seed, 2);
+    // Closed again, main counts.
+    let mut seed = start;
+    seed.run("c9;z;");
+    stamps(&mut seed, 1);
 }
 
 #[test]
@@ -200,8 +216,8 @@ fn a_library_may_open_files_that_get_the_next_layer() {
 }
 
 #[test]
-fn without_a_code_file_only_the_instruction_counts() {
-    // Main is closed. An open data file changes nothing.
+fn without_main_only_the_instruction_counts() {
+    // Main is closed. A data file that base opens then belongs to base.
     for data in [false, true] {
         let mut seed = Seed::after_boot();
         seed.run("z;");
