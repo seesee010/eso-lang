@@ -100,6 +100,20 @@ somebody else, even if its own code file was closed long ago.
   the one before it has a higher layer and is not `e` or `q`, or if a definition
   that starts here was made by a higher layer.
 
+## What base has to do itself
+
+The core can not tell what a routine of base is for. These things stay with base:
+
+- A routine that writes through a pointer from its caller has to compare that
+  pointer with the border, since the write counts as base's own.
+- Base locks its routines, and keeps the pointers they use below the border.
+- Base gives out the numbers for `d` and `l`. The first `d` decides who owns a
+  number, so a library that may pick one could own what main defines there later.
+- All labels a definition jumps to have to exist before `x`. A lock does not
+  cover a label that is still missing.
+- `i` is open to everybody. Base should read a code file to its end before it runs
+  code from it, or that code can swallow the rest.
+
 ## Failing
 
 Buffered output is flushed first, then one line goes to stderr and the exit
@@ -130,7 +144,7 @@ code is 1.
 | `error: seed is broken after instruction (n)` | n = instructions read so far |
 | `error: can not open base (path)`, `error: can not open program (path)` | arguments |
 | `error: can not read a file (layer)` | a read error, with the layer of the file |
-| `error: can not write (0)` | stdout is gone |
+| `error: can not write (0)` | stdout is gone. A stdout that was closed before the start is not noticed, Rust replaces it with `/dev/null` |
 
 `x`, `c` with k >= 65536 count as unused, `j` as unknown label.
 
