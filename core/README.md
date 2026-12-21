@@ -46,8 +46,7 @@ The rest of this file is the contract. Code and tests follow it, not each other.
 Running past the last instruction is also "done, exit 0".
 
 Code does not stop at the end of a definition by itself. Without an `e` it runs
-into whatever was appended next, whatever its layer. The core does not check
-that, base has to end every piece of code it writes.
+on into whatever was appended next.
 
 `f` never stops the build for a file it can not open. Missing file, directory,
 no permission, or a name longer than 255 bytes all give `m[d]` = 0. Names are
@@ -97,6 +96,9 @@ somebody else, even if its own code file was closed long ago.
 - `j` taken by an instruction with own layer N reaches only labels whose layer is
   N or higher. A jump leaves no caller behind, so rule 2 could not see it. More
   rights are only reached through `c`.
+- Code does not run on into a lower layer either. `a` refuses an instruction if
+  the one before it has a higher layer and is not `e` or `q`, or if a definition
+  that starts here was made by a higher layer.
 
 ## Failing
 
@@ -113,6 +115,7 @@ code is 1.
 | `error: address outside of the world (at)` | at = first cell that does not exist |
 | `error: no such label (k)` | `j` taken to an unknown label |
 | `error: layer N tried to jump into layer M (k)` | `j` taken to label k in code with a lower layer |
+| `error: layer N would run on into layer M, there is no 'e' between` | `a`, see "Layers" |
 | `error: label already exists (k)` | a second `l k`, in the seed or by `a`. Otherwise a new label could bend the jumps of a locked definition |
 | `error: layer N tried to close a file, only base may` | see `z` above. N is the highest of the instruction's own layer and the callers' |
 | `error: layer N tried to move the border, only base may` | `g`, same rule |

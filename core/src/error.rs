@@ -25,6 +25,11 @@ pub enum Error {
         to: Layer,
         label: u32,
     },
+    /// Code would run on into code with more rights.
+    RunsOn {
+        from: Layer,
+        to: Layer,
+    },
     CloseNotAllowed(Layer),
     BorderNotAllowed(Layer),
     NoFileToClose,
@@ -57,6 +62,12 @@ impl fmt::Display for Error {
             Self::LabelExists(k) => write!(f, "label already exists ({k})"),
             Self::JumpNotAllowed { from, to, label } => {
                 write!(f, "layer {from} tried to jump into layer {to} ({label})")
+            }
+            Self::RunsOn { from, to } => {
+                write!(
+                    f,
+                    "layer {from} would run on into layer {to}, there is no 'e' between"
+                )
             }
             Self::CloseNotAllowed(layer) => {
                 write!(f, "layer {layer} tried to close a file, only base may")

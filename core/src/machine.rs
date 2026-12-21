@@ -35,6 +35,9 @@ pub struct Machine<W> {
     /// Index of the `l` instruction for each label.
     labels: Vec<Option<usize>>,
     definitions: Vec<Option<Definition>>,
+    /// The highest layer of whatever would run on into the next appended
+    /// instruction: the code before it or a definition that starts there.
+    runs_on: Layer,
     calls: Vec<Call>,
     files: Files,
     /// True until the first `g`.
@@ -53,6 +56,7 @@ impl<W: Write> Machine<W> {
             code: Vec::new(),
             labels: vec![None; MAX_LABELS],
             definitions: vec![None; MAX_DEFINITIONS],
+            runs_on: BASE,
             calls: Vec::new(),
             files: Files::new(program),
             booting: true,
@@ -261,9 +265,18 @@ impl<W: Write> Machine<W> {
 
     /// The only way into `code`, for the seed and for `a`, so labels are
     /// always known before anything can jump to them.
+    ///
+    /// Running on into code with more rights would lend them unseen, like a
+    /// jump. It is refused here, where it costs nothing at run time.
     fn append(&mut self, instruction: Instruction) -> Result<(), Error> {
         if self.code.len() >= MAX_CODE {
             return Err(Error::TooMuchCode);
+        }
+        if instruction.layer < self.runs_on {
+            return Err(Error::RunsOn {
+                from: self.runs_on,
+                to: instruction.layer,
+            });
         }
         if instruction.op == Op::Label {
             let [k, ..] = instruction.operands;
@@ -276,6 +289,10 @@ impl<W: Write> Machine<W> {
             }
             *label = Some(self.code.len());
         }
+        self.runs_on = match instruction.op {
+            Op::Return | Op::Quit => BASE,
+            _ => instruction.layer,
+        };
         self.code.push(instruction);
         Ok(())
     }
@@ -297,6 +314,7 @@ impl<W: Write> Machine<W> {
             owner,
             locked: false,
         });
+        self.runs_on = self.runs_on.max(acting);
         Ok(())
     }
 

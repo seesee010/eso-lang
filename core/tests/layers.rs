@@ -371,6 +371,36 @@ fn j_into_a_lower_layer_matters_only_when_taken() {
     run(&seed).prints("A");
 }
 
+#[test]
+fn code_runs_on_into_the_same_or_a_higher_layer() {
+    let mut seed = Seed::after_boot();
+    seed.define(1, format!("o{A};"));
+    seed.open_code("lib");
+    seed.append(format!("o{B};")).append(format!("o{C};e;"));
+    seed.run("c1;e;");
+    run(&seed).prints("ABC");
+}
+
+#[test]
+fn code_runs_on_into_a_lower_layer_only_behind_an_end() {
+    for (end, works) in [
+        ("e;", true),
+        ("q0;", true),
+        ("c1;", false),
+        ("j0,1;", false),
+    ] {
+        let mut seed = Seed::after_boot();
+        library(&mut seed, &[(1, end)]);
+        seed.define(2, format!("o{A};e;")).run("c2;e;");
+        let outcome = run(&seed);
+        if works {
+            outcome.prints("A");
+        } else {
+            outcome.fails("layer 2 would run on into layer 1, there is no 'e' between");
+        }
+    }
+}
+
 // Owners and locks
 
 #[test]

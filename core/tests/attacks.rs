@@ -135,6 +135,27 @@ fn library_jumps_into_code_with_more_rights() {
     }
 }
 
+/// Leaves code without an end, so that it runs on into what main defines next.
+/// There it would act without any library among the callers.
+#[test]
+fn library_runs_on_into_code_with_more_rights() {
+    // It appends the label itself, so base never sees that the end is missing.
+    let mut seed = victims();
+    let label = seed.stored("l5;");
+    library(
+        &mut seed,
+        &[(9, &format!("a{label};e;")), (8, &format!("j{ONE},5;e;"))],
+    );
+    seed.run("c9;").define(10, "x1;e;").run("c8;");
+    run(&seed).fails("layer 2 would run on into layer 1, there is no 'e' between");
+
+    // It defines a word without any code. Main's next code would be its body.
+    let mut seed = victims();
+    library(&mut seed, &[(9, "")]);
+    seed.append("x1;e;").define(10, "c9;e;").run("c10;");
+    run(&seed).fails("layer 2 would run on into layer 1, there is no 'e' between");
+}
+
 /// Hides behind several base routines that call each other.
 #[test]
 fn library_reaches_the_lock_through_several_base_calls() {
