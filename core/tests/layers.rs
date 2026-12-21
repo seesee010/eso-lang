@@ -208,3 +208,145 @@ fn without_a_code_file_only_the_instruction_counts() {
         run(&seed).prints("1");
     }
 }
+
+// The acting layer is the highest of three
+
+#[test]
+fn a_counts_the_layer_of_the_running_instruction() {
+    let mut seed = Seed::after_boot();
+    let close = seed.stored("z;");
+    library(&mut seed, &[(1, &format!("a{close};e;"))]);
+    seed.run("d2;c1;c2;");
+    is_layer(&seed, 2);
+}
+
+#[test]
+fn a_counts_the_layer_of_the_top_code_file() {
+    // Main's code runs while the library is open.
+    let mut seed = Seed::after_boot();
+    let close = seed.stored("z;");
+    seed.define(1, format!("a{close};e;"));
+    seed.open_code("lib");
+    seed.run("d2;c1;c2;");
+    is_layer(&seed, 2);
+}
+
+#[test]
+fn a_counts_the_layer_of_the_caller() {
+    // Base does the work, once for the library and once for main.
+    for (caller, layer) in [(2, 2), (3, 1)] {
+        let mut seed = Seed::new();
+        let close = seed.stored("z;");
+        seed.define(1, format!("a{close};e;"))
+            .run(format!("g{BORDER};"));
+        library(&mut seed, &[(2, "c1;e;")]);
+        seed.define(3, "c1;e;").run(format!("d4;c{caller};c4;"));
+        is_layer(&seed, layer);
+    }
+}
+
+#[test]
+fn a_does_not_count_callers_that_have_returned() {
+    let mut seed = Seed::after_boot();
+    library(&mut seed, &[(1, "e;")]);
+    seed.run("c1;");
+    stamps(&mut seed, 1);
+}
+
+#[test]
+fn d_makes_the_acting_layer_the_owner() {
+    // Base runs the `d`, once for the library and once for main. Then the
+    // library locks, which works only if it is the owner.
+    let seed = |caller: u32| {
+        let mut seed = Seed::new();
+        seed.define(1, "d9;e;").run(format!("g{BORDER};"));
+        library(&mut seed, &[(2, "c1;e;"), (5, "x9;e;")]);
+        seed.define(3, "c1;e;").run(format!("c{caller};c5;o{A};e;"));
+        seed
+    };
+    run(&seed(2)).prints("A");
+    run(&seed(3)).fails("not yours to lock (9)");
+}
+
+#[test]
+fn d_counts_the_layer_of_the_top_code_file() {
+    let mut seed = Seed::after_boot();
+    seed.define(1, "d9;e;");
+    seed.open_code("lib");
+    seed.run("c1;")
+        .define(2, "x9;e;")
+        .run(format!("z;c2;o{A};e;"));
+    run(&seed).prints("A");
+}
+
+#[test]
+fn x_counts_the_layer_of_the_top_code_file() {
+    // Not even main's own code may lock main's definition while a library is
+    // open: the acting layer is the highest one.
+    let mut seed = Seed::after_boot();
+    seed.define(1, "e;").define(2, "x1;e;");
+    seed.open_code("lib");
+    seed.run("c2;");
+    run(&seed).fails("not yours to lock (1)");
+}
+
+#[test]
+fn x_counts_the_highest_of_all_callers() {
+    // Layer 3 uses a routine of layer 2, and that one lets base lock something
+    // that belongs to layer 2.
+    let mut seed = Seed::new();
+    seed.define(1, "x9;e;").run(format!("g{BORDER};"));
+    library(&mut seed, &[(9, "e;"), (2, "c1;e;")]);
+    library(&mut seed, &[(3, "c2;e;")]);
+    let start = seed.text().to_owned();
+    seed.run("c3;");
+    run(&seed).fails("not yours to lock (9)");
+    // Without layer 3 the routine works.
+    world()
+        .run_bytes(format!("{start}c2;o{A};d9;").as_bytes(), b"")
+        .prints_and_fails("A", "can not change (9)");
+}
+
+#[test]
+fn a_routine_of_main_does_not_lend_its_rights() {
+    // A library calls main. It must not matter whether main then locks with its
+    // own hands or through base.
+    let mut seed = Seed::new();
+    seed.define(1, "x9;e;").run(format!("g{BORDER};"));
+    seed.define(9, "e;").define(4, "c1;e;").define(5, "x9;e;");
+    library(&mut seed, &[(2, "c4;e;"), (3, "c5;e;")]);
+    let start = seed.text().to_owned();
+    for call in ["c2;", "c3;"] {
+        world()
+            .run_bytes(format!("{start}{call}").as_bytes(), b"")
+            .fails("not yours to lock (9)");
+    }
+    for call in ["c4;", "c5;"] {
+        world()
+            .run_bytes(format!("{start}{call}o{A};d9;").as_bytes(), b"")
+            .prints_and_fails("A", "can not change (9)");
+    }
+}
+
+#[test]
+fn j_reaches_the_same_or_a_higher_layer() {
+    // Main and base jump into a library, the library jumps within itself.
+    let mut seed = Seed::after_boot();
+    library(
+        &mut seed,
+        &[(9, format!("j{ONE},7;q{ONE};l7;o{A};e;").as_str())],
+    );
+    seed.define(10, format!("j{ONE},7;"));
+    seed.run(format!("c9;c10;j{ONE},7;"));
+    run(&seed).prints("AAA");
+}
+
+#[test]
+fn j_into_a_lower_layer_matters_only_when_taken() {
+    let mut seed = Seed::new();
+    seed.define(1, format!("l5;o{B};e;"))
+        .run(format!("g{BORDER};"));
+    library(&mut seed, &[(9, format!("j0,5;o{A};e;").as_str())]);
+    seed.run("c9;e;");
+    run(&seed).prints("A");
+}
