@@ -1,0 +1,24 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! `seedc`, a helper that is not part of the language.
+//!
+//! The lowest part of base can not be written in eso yet, and nobody can check
+//! thousands of bare NANDs. This turns names, macros, `if` and `loop` into the
+//! seed text that the core reads. `README.md` describes the notation.
+//!
+//! `lexer` cuts the text into tokens, `parser` builds statements from them, and
+//! `compiler` walks through those and writes `code`.
+
+mod error;
+mod lexer;
+
+pub use error::Error;
+
+/// One file with the name that messages use for it.
+#[derive(Debug, Clone, Copy)]
+pub struct Source<'text> {
+    pub name: &'text str,
+    pub text: &'text str,
+}
