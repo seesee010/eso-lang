@@ -302,3 +302,272 @@ fn the_five_kinds_of_lines() {
     );
     Program::new(&[], &code).expect("", b"", &ok(b"AA"));
 }
+
+#[test]
+fn nand_has_the_right_table() {
+    let mut code = String::from("int main(void) {\n  m[1] = !(m[0] & m[0]);\n");
+    for (a, b) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        let _ = writeln!(code, "  m[8] = !(m[{a}] & m[{b}]);");
+        code += "  (void)putchar(byte(8));\n";
+    }
+    code += "  return 0;\n}\n";
+    Program::new(&[], &code).expect("", b"", &ok(&[1, 1, 1, 0]));
+}
+
+/// A program with one case per function of the header that takes a cell. The
+/// address of the case is read from `argv[1]` as `letter` and number.
+const EDGES: &str = "
+int main(int argc, char **argv) {
+  uint32_t at = argc > 1 ? (uint32_t)strtoul(argv[1] + 1, NULL, 10) : 0u;
+  eso_set(0, 32, at);
+  switch (argc > 1 ? argv[1][0] : ' ') {
+  case 'r': m[40] = m[addr(0)]; break;
+  case 'w': m[addr(0)] = m[40]; break;
+  case 'a': m[40] = m[addr(at)]; break;
+  case 'b': (void)putchar(byte(at)); break;
+  case 'g': eso_getchar(at); break;
+  case 'i': eso_set_int(at, eso_get_int(at)); break;
+  case 'I': eso_set_int(at, -1); break;
+  case 't': eso_set_bit(at, eso_get_bit(at)); break;
+  case 'T': eso_set_bit(at, 1); break;
+  default: return 2;
+  }
+  return 0;
+}
+";
+
+#[test]
+fn edges_of_the_world() {
+    for (defines, cells) in [(&[][..], CELLS), (&["-DESO_CELLS=100"][..], 100)] {
+        let program = Program::new(defines, EDGES);
+        // letter, cells it touches, output for a good address
+        let cases = [
+            ("r", 1, &b""[..]),
+            ("w", 1, b""),
+            ("a", 32, b""),
+            ("b", 8, b"\0"),
+            ("g", 9, b""),
+            ("i", 32, b""),
+            ("I", 32, b""),
+            ("t", 1, b""),
+            ("T", 1, b""),
+        ];
+        for (letter, width, output) in cases {
+            let last = cells - width;
+            program.expect(&format!("{letter}{last}"), b"", &ok(output));
+            // From the first bad address on, `cells` is the first missing cell.
+            let first = format!("{letter}{}", last + 1);
+            program.expect(&first, b"", &outside(cells));
+            for wild in [cells, cells + 1, 1 << 31, u32::MAX - 7, u32::MAX] {
+                program.expect(&format!("{letter}{wild}"), b"", &outside(wild));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_wild_world_size_does_not_compile() {
+    let folder = Folder::new();
+    let source = folder.write(
+        "bad.c",
+        "#include \"eso_rt.h\"\nint main(void) { return 0; }\n",
+    );
+    for compiler in compilers() {
+        for size in ["0", "4294967296"] {
+            let mut command = Command::new(&compiler[0]);
+            command
+                .args(&compiler[1..])
+                .args(["-std=c99", "-fsyntax-only", "-I", INCLUDE])
+                .arg(format!("-DESO_CELLS={size}"))
+                .arg(&source);
+            let result = run(&mut command, b"", COMPILE_LIMIT);
+            assert_ne!(result.code, Some(0), "{command:?}");
+            assert!(
+                result.stderr.contains("ESO_CELLS must be"),
+                "{}",
+                result.stderr
+            );
+        }
+    }
+}
+
+/// Copies stdin to stdout, then prints the character and the flag at the end.
+const COPY: &str = "
+int main(void) {
+  m[1] = !(m[0] & m[0]);
+L1:
+  eso_getchar(60);
+  if (m[68]) goto L2;
+  (void)putchar(byte(60));
+  if (m[1]) goto L1;
+L2:
+  eso_getchar(60);
+  (void)putchar(byte(60));
+  (void)putchar(m[68]);
+  return 0;
+}
+";
+
+#[test]
+fn every_byte_and_the_end_flag() {
+    let program = Program::new(&[], COPY);
+    let all: Vec<u8> = (0..=255).collect();
+    program.expect("", &all, &ok(&[&all[..], &[0, 1]].concat()));
+    program.expect("", b"", &ok(&[0, 1]));
+}
+
+/// The flag is written, not only set, and the byte before it is cleared.
+#[test]
+fn input_overwrites_all_nine_cells() {
+    let code = "int main(void) {\n\
+                \x20 eso_set(60, 9, 0x1ffu);\n\
+                \x20 eso_getchar(60);\n\
+                \x20 (void)putchar(byte(60));\n\
+                \x20 (void)putchar(m[68]);\n\
+                \x20 eso_set(60, 9, 0x0ffu);\n\
+                \x20 eso_getchar(60);\n\
+                \x20 (void)putchar(byte(60));\n\
+                \x20 (void)putchar(m[68]);\n\
+                \x20 return 0;\n\
+                }\n";
+    Program::new(&[], code).expect("", b"\x05", &ok(&[5, 0, 0, 1]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_error_is_not_the_end() {
+    let program = Program::new(&[], COPY);
+    for (name, binary) in &program.binaries {
+        // Opening a directory works, reading it fails.
+        let folder = File::open(std::env::temp_dir()).unwrap();
+        let outcome = run_from(&mut Command::new(binary), folder, RUN_LIMIT);
+        assert_eq!(outcome, failed(b"", "can not read a file (0)"), "{name}");
+    }
+}
+
+/// Each number goes cells -> `int32_t` -> cells, and is also printed by C.
+#[test]
+fn int_bridge() {
+    let mut random = Random(0x0e50_0e50);
+    let mut values = vec![0, 1, u32::MAX, 1 << 31, (1 << 31) - 1, (1 << 31) + 1, 2];
+    values.extend((0..1000).map(|_| random.next()));
+
+    let code = "#include <inttypes.h>\n\
+                int main(void) {\n\
+                \x20 m[1] = !(m[0] & m[0]);\n\
+                L1:\n\
+                \x20 eso_getchar(100);\n\
+                \x20 if (m[108]) goto L2;\n\
+                \x20 eso_getchar(108);\n\
+                \x20 eso_getchar(116);\n\
+                \x20 eso_getchar(124);\n\
+                \x20 {\n\
+                \x20   int32_t v = eso_get_int(100);\n\
+                \x20   eso_set_int(200, v);\n\
+                \x20   (void)printf(\"%\" PRId32 \"\\n\", v);\n\
+                \x20 }\n\
+                \x20 (void)putchar(byte(200));\n\
+                \x20 (void)putchar(byte(208));\n\
+                \x20 (void)putchar(byte(216));\n\
+                \x20 (void)putchar(byte(224));\n\
+                \x20 if (m[1]) goto L1;\n\
+                L2:\n\
+                \x20 return 0;\n\
+                }\n";
+    let input: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let mut output = Vec::new();
+    for v in &values {
+        output.extend(format!("{}\n", v.cast_signed()).bytes());
+        output.extend(v.to_le_bytes());
+    }
+    Program::new(&[], code).expect("", &input, &ok(&output));
+}
+
+#[test]
+fn bit_bridge() {
+    let code = "int main(void) {\n\
+                \x20 eso_set_bit(8, 1);\n\
+                \x20 (void)putchar((int)eso_get_bit(8));\n\
+                \x20 eso_set_bit(8, 0);\n\
+                \x20 (void)putchar((int)eso_get_bit(8));\n\
+                \x20 eso_set_bit(8, 0x80000000u);\n\
+                \x20 (void)putchar(m[8]);\n\
+                \x20 (void)putchar(m[7] | m[9]);\n\
+                \x20 return 0;\n\
+                }\n";
+    Program::new(&[], code).expect("", b"", &ok(&[1, 0, 1, 0]));
+}
+
+#[test]
+fn the_end_gives_the_exit_code() {
+    for code in [0, 7, 255] {
+        let main = format!("int main(void) {{\n  (void)putchar('A');\n  eso_end({code});\n}}\n");
+        let expected = Outcome {
+            code: Some(code),
+            ..ok(b"A")
+        };
+        Program::new(&[], &main).expect("", b"", &expected);
+    }
+}
+
+/// Once lost at the last flush, once long before it.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_end_notices_lost_output() {
+    for count in [1, 1_000_000] {
+        let main = format!(
+            "int main(void) {{\n\
+             \x20 for (long i = 0; i < {count}; i++) (void)putchar('A');\n\
+             \x20 eso_end(0);\n\
+             }}\n"
+        );
+        for (name, binary) in &Program::new(&[], &main).binaries {
+            let folder = Folder::new();
+            let errors = folder.0.join("errors");
+            let mut command = Command::new(binary);
+            command
+                .stdin(Stdio::null())
+                .stdout(File::options().write(true).open("/dev/full").unwrap())
+                .stderr(File::create(&errors).unwrap());
+            let status = finish(&mut command, RUN_LIMIT);
+            assert_eq!(status.code(), Some(1), "{name}");
+            let text = fs::read_to_string(&errors).unwrap();
+            assert_eq!(text, "error: can not write (0)\n", "{name}");
+        }
+    }
+}
+
+#[test]
+fn output_comes_before_the_error() {
+    let code = format!(
+        "int main(void) {{\n\
+         {}\
+         \x20 m[101] = 1;\n\
+         \x20 m[106] = 1;\n\
+         \x20 (void)putchar(byte(100));\n\
+         \x20 m[20] = m[addr(40)];\n\
+         \x20 (void)putchar(byte(100));\n\
+         \x20 return m[20];\n\
+         }}\n",
+        set32(40, u32::MAX)
+    );
+    let error = "address outside of the world (4294967295)";
+    let program = Program::new(&[], &code);
+    program.expect("", b"", &failed(b"B", error));
+
+    // Into one file, so that the order is visible too.
+    for (name, binary) in &program.binaries {
+        let folder = Folder::new();
+        let path = folder.0.join("both");
+        let file = File::create(&path).unwrap();
+        let mut command = Command::new(binary);
+        command
+            .stdin(Stdio::null())
+            .stdout(file.try_clone().unwrap())
+            .stderr(file);
+        let status = finish(&mut command, RUN_LIMIT);
+        assert_eq!(status.code(), Some(1), "{name}");
+        let both = fs::read_to_string(&path).unwrap();
+        assert_eq!(both, format!("Berror: {error}\n"), "{name}");
+    }
+}
