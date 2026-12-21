@@ -6,6 +6,7 @@
 
 mod error;
 mod instruction;
+mod seed;
 
 pub use error::Error;
 
