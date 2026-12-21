@@ -6,6 +6,8 @@
 
 mod common;
 
+use std::fmt::Write;
+
 use common::Outcome;
 use seedc::Source;
 
@@ -47,6 +49,7 @@ fn nothing_compiles_to_a_program_that_ends() {
 fn cells_start_with_their_value() {
     run("cells a 8 = 'A'; output a").prints("A");
     run("cells a 8; output a").prints("\0");
+    run("cells a 8 = '\\0'; output a").prints("\0");
     shows("cells a = 1; cells b; show a; show b", "YN");
 }
 
@@ -220,6 +223,7 @@ fn broken_programs_are_refused() {
         ("cells one", "1: 'one' already exists"),
         ("proc a { }; proc a { }", "1: 'a' already exists"),
         ("macro nand { }", "1: 'nand' already exists"),
+        ("macro loop { }", "1: 'loop' already exists"),
         ("macro m a b a { }", "1: 'a' already exists"),
         ("macro m { }; output m", "1: 'm' is no number and no cell"),
         ("cells a; a 1", "1: 'a' is no macro"),
@@ -265,7 +269,10 @@ fn the_largest_values_still_fit() {
     assert!(compile("cells a 8 = 255").is_ok());
     assert!(compile("cells a 32 = 4294967295").is_ok());
     assert!(compile("cells a 8388608").is_ok());
+    fails("cells a 8388608; cells b", "1: the world has no cells left");
     assert!(compile("repeat i 32768 { loop { } }").is_ok());
+    let labels = "repeat i 32768 { loop { } }; if one { }";
+    fails(labels, "1: these are more labels than the core has");
     // The first cell and the end take one instruction each.
     let seed = compile("repeat i 1048574 { output one }").unwrap();
     common::run(&seed, "").end.unwrap();
@@ -273,6 +280,33 @@ fn the_largest_values_still_fit() {
         "repeat i 1048575 { output one }",
         "1: this is more code than the core takes",
     );
+}
+
+#[test]
+fn there_are_65536_procs_at_most() {
+    let procs = |count| {
+        let procs = (0..count).map(|n| format!("proc p{n} {{ }}"));
+        procs.collect::<Vec<String>>().join("\n")
+    };
+    assert!(compile(&procs(65_536)).is_ok());
+    fails(
+        &procs(65_537),
+        "65537: these are more procs than the core has",
+    );
+}
+
+#[test]
+fn blocks_can_be_100_levels_deep() {
+    let loops = |count| format!("{}{}", "loop { ".repeat(count), "}".repeat(count));
+    assert!(compile(&loops(100)).is_ok());
+    fails(&loops(101), "1: this is nested too deep");
+    let brackets = |count| format!("output {}1{}", "(".repeat(count), ")".repeat(count));
+    assert!(compile(&brackets(100)).is_ok());
+    fails(&brackets(101), "1: this is nested too deep");
+    // Neither the macro nor the loops alone are too many.
+    let both = |count| format!("macro m {{ {} }}\nloop {{ m }}", loops(count));
+    assert!(compile(&both(98)).is_ok());
+    fails(&both(99), "1: this is nested too deep");
 }
 
 #[test]
@@ -288,5 +322,11 @@ fn deep_nesting_is_an_error_and_no_crash() {
         &format!("output 1{}", " + 1".repeat(100_000)),
         "1: this is nested too deep",
     );
-    assert!(compile(&deep("loop { ", "}")[..]).is_err());
+    // Each macro is fine alone, but together they have 9900 levels.
+    let mut macros = String::from("macro m0 { }\n");
+    for n in 1..100 {
+        let (open, close) = ("loop { ".repeat(98), "}".repeat(98));
+        writeln!(macros, "macro m{n} {{ {open} m{} {close} }}", n - 1).unwrap();
+    }
+    fails(&format!("{macros}m99"), "99: this is nested too deep");
 }

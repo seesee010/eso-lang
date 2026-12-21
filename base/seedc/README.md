@@ -24,14 +24,15 @@ comment.
 | `macro m a b { }` | a block that is copied to wherever `m 1 2` stands |
 | `proc p { }` | a block that exists once and runs with `call p` |
 | `repeat i 8 { }` | copies the block 8 times, with `i` from 0 to 7 |
-| `if a { } else { }` | runs one of the two blocks. `else` can be left out |
+| `if a { } else { }` | runs one of the two blocks. `else` can be left out, or it stands on the line of the `}` |
 | `loop { }` | runs the block again and again |
 | `leave a` | leaves the innermost loop if the cell `a` is set |
 
 These are instructions of the core, with the operands in the same order:
 `nand d a b`, `load d p` (`r`), `store p a` (`w`), `input d` (`i`), `output a`
-(`o`), `quit a` (`q`). `zero` and `one` are the cells 0 and 1, which always hold
-these values.
+(`o`), `quit a` (`q`). `zero` and `one` are the cells 0 and 1, and hold these
+values. Never write to them, seedc does not notice it and everything relies on
+them.
 
 ## Good to know
 
@@ -51,6 +52,7 @@ these values.
   notice that.
 - `macro` and `proc` only stand outside of blocks. A proc may be used before it
   is defined, everything else has to come first.
+- Blocks can be 100 levels deep, the blocks of macros included.
 - Characters are numbers: `'a'`, `'\n'`. The escapes are `\n` `\r` `\t` `\0`
   `\\` `\'` `\"`.
 

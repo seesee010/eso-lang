@@ -8,9 +8,10 @@ use std::rc::Rc;
 
 use crate::code::{Code, Numbers, ONE, ZERO};
 use crate::error::{Error, Place, Problem};
-use crate::parser::{Action, Block, Expression, Operator, Statement};
+use crate::parser::{Action, Block, Expression, KEYWORDS, Operator, Statement};
 
-/// Macros that use macros. Deeper means that one uses itself.
+/// Blocks inside each other, also through macros. Deeper ones could overflow the
+/// stack, and a macro that uses itself would never end.
 const MAX_DEPTH: usize = 100;
 /// Cells of an instruction that `a` appends: a letter and three operands.
 const INSTRUCTION: u32 = 8 + 3 * 32;
@@ -66,7 +67,8 @@ struct Compiler {
     proc_names: HashMap<String, Proc>,
     /// Labels behind the open loops, the innermost comes last.
     loops: Vec<u32>,
-    macro_depth: usize,
+    /// How many blocks are open, also outside of the current macro.
+    depth: usize,
 }
 
 impl Compiler {
@@ -84,7 +86,7 @@ impl Compiler {
             locals: Vec::new(),
             proc_names: HashMap::new(),
             loops: Vec::new(),
-            macro_depth: 0,
+            depth: 0,
         }
     }
 
@@ -96,13 +98,19 @@ impl Compiler {
         }
     }
 
-    /// Compiles a block with a scope of its own that starts with `scope`.
-    fn block(&mut self, block: &Block, scope: Scope) -> Result<(), Error> {
+    /// Compiles a block with a scope of its own that starts with `scope`. `place`
+    /// is the statement it belongs to.
+    fn block(&mut self, block: &Block, scope: Scope, place: &Place) -> Result<(), Error> {
+        if self.depth == MAX_DEPTH {
+            return Err(Problem::TooDeep.at(place));
+        }
+        self.depth += 1;
         self.locals.push(scope);
         for statement in block.iter() {
             self.statement(statement)?;
         }
         self.locals.pop();
+        self.depth -= 1;
         Ok(())
     }
 
@@ -120,7 +128,7 @@ impl Compiler {
             Action::Text(name, bytes) => self.text(name, bytes).map_err(at),
             Action::Macro(name, parameters, body) => {
                 self.only_at_the_top("macro").map_err(at)?;
-                if INSTRUCTIONS.iter().any(|(taken, ..)| taken == name) {
+                if is_taken(name) {
                     return Err(at(Problem::AlreadyDefined(name.clone())));
                 }
                 if let Some(name) = twice(parameters) {
@@ -133,7 +141,7 @@ impl Compiler {
             Action::Repeat(name, count, body) => {
                 for index in 0..self.number(count).map_err(at)? {
                     let scope = Scope::from([(name.clone(), Value::Number(index))]);
-                    self.block(body, scope)?;
+                    self.block(body, scope, place)?;
                 }
                 Ok(())
             }
@@ -145,7 +153,7 @@ impl Compiler {
                 let end = self.numbers.label().map_err(at)?;
                 self.code().push('l', &[start]).map_err(at)?;
                 self.loops.push(end);
-                self.block(body, Scope::new())?;
+                self.block(body, Scope::new(), place)?;
                 self.loops.pop();
                 self.code().push('j', &[ONE, start]).map_err(at)?;
                 self.code().push('l', &[end]).map_err(at)
@@ -260,7 +268,7 @@ impl Compiler {
         let label = proc.label;
         self.procs.push('l', &[label]).map_err(at)?;
         self.in_proc = true;
-        self.block(body, Scope::new())?;
+        self.block(body, Scope::new(), place)?;
         self.in_proc = false;
         self.procs.push('e', &[]).map_err(at)
     }
@@ -280,14 +288,14 @@ impl Compiler {
             .push('n', &[is_not, condition, condition])
             .map_err(at)?;
         self.code().push('j', &[is_not, end_of_then]).map_err(at)?;
-        self.block(then, Scope::new())?;
+        self.block(then, Scope::new(), place)?;
         let Some(otherwise) = otherwise else {
             return self.code().push('l', &[end_of_then]).map_err(at);
         };
         let end = self.numbers.label().map_err(at)?;
         self.code().push('j', &[ONE, end]).map_err(at)?;
         self.code().push('l', &[end_of_then]).map_err(at)?;
-        self.block(otherwise, Scope::new())?;
+        self.block(otherwise, Scope::new(), place)?;
         self.code().push('l', &[end]).map_err(at)
     }
 
@@ -317,18 +325,13 @@ impl Compiler {
             return Err(at(Problem::NotAMacro(String::from(name))));
         };
         check_count(parameters.len())?;
-        if self.macro_depth == MAX_DEPTH {
-            return Err(at(Problem::TooDeep));
-        }
         // A macro sees its parameters and what is global, but nothing of the
         // place that uses it.
         let locals = mem::take(&mut self.locals);
         let loops = mem::take(&mut self.loops);
-        self.macro_depth += 1;
         let values = numbers.into_iter().map(Value::Number);
         let scope = parameters.iter().cloned().zip(values).collect();
-        self.block(&body, scope)?;
-        self.macro_depth -= 1;
+        self.block(&body, scope, place)?;
         self.locals = locals;
         self.loops = loops;
         Ok(())
@@ -382,6 +385,11 @@ impl Compiler {
         }
         Ok(())
     }
+}
+
+/// Whether a macro with this name could never be used.
+fn is_taken(name: &str) -> bool {
+    KEYWORDS.contains(&name) || INSTRUCTIONS.iter().any(|(taken, ..)| *taken == name)
 }
 
 /// The first name that stands there a second time.

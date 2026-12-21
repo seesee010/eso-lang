@@ -12,6 +12,11 @@ use crate::lexer::{self, Token};
 /// Blocks and brackets inside each other. Deeper ones could overflow the stack.
 const MAX_DEPTH: usize = 100;
 
+/// Names that begin a statement of their own, see `Parser::action`.
+pub(crate) const KEYWORDS: [&str; 10] = [
+    "const", "cells", "text", "macro", "proc", "repeat", "if", "loop", "leave", "call",
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Operator {
     Add,
