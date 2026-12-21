@@ -3,7 +3,7 @@
 -- file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 -- Shows that the levels 1 to 4 work: prints every word of the program once. The
--- line is the number of the word, since numbers can not be printed yet.
+-- first line is word 1, the second line is word 2, and so on.
 
 call start_reading
 loop {

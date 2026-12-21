@@ -11,13 +11,20 @@ cells character 9
 cells ahead 9
 const done = character.8
 
+-- The line that `character` is in.
+cells line 32
+
 proc advance {
+  cells is_end
+  is_character is_end character '\n'
+  if is_end { step line 0 32 is_end }
   copy character ahead 9
   input ahead
 }
 
 -- Starts with the file that is on top now.
 proc start_reading {
+  assign line 1 32
   input ahead
   call advance
 }

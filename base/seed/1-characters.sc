@@ -32,11 +32,9 @@ proc print {
 
 cells newline 8 = '\n'
 
+-- Ends everything with a message and the current line, see `stop` in level 6.
 -- The core has no way to write to stderr, so messages go to stdout.
 macro fail message {
-  cells code 8 = 1
   assign print_at message 32
-  call print
-  output newline
-  quit code
+  call stop
 }

@@ -37,7 +37,7 @@ and types are all written in eso itself, and `:=>` changes any of them.
 | `core` | NAND, jumps, pointers, I/O and locks, in 16 instructions | works |
 
 You can not write eso programs yet. The core runs and is tested. `base` reads a
-file and finds its words, see [base/README.md](base/README.md).
+file and finds its words and numbers, see [base/README.md](base/README.md).
 
 ## Try the core
 

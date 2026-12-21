@@ -47,9 +47,9 @@ clear symbols.'['; clear symbols.']'
 clear symbols.'{'; clear symbols.'}'
 clear symbols.';'; clear symbols.','
 
-text too_many_words "error: too many words"
-text no_end "error: this text does not end"
-text unknown "error: a character that means nothing"
+text too_many_words "too many words"
+text no_end "this text does not end"
+text unknown "a character that means nothing"
 
 -- Entries have 64 cells and lists 32, so a number only has to be put into the
 -- right place of the address.
