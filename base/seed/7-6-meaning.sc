@@ -26,9 +26,8 @@ proc parse_statement {
   call look_for_end
   is_zero is tree 32
   if is {
-    copy position stuck_at 32
-    return_to position
-    if token_end { fail t_line_end }
+    return_to stuck_at
+    if token_end { fail_here t_line_end }
     call no_sense
   }
   if at_end { } else {
@@ -38,7 +37,7 @@ proc parse_statement {
     if is {
       -- An operator fitted, but not what came after it.
       return_to stuck_at
-      if token_end { copy position stuck_at 32; fail t_line_end }
+      if token_end { fail_here t_line_end }
       call no_sense
     }
     get_tree kind 32 tree KIND

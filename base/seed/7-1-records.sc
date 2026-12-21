@@ -28,12 +28,16 @@ macro put table size bits index field a n {
 macro get_word d n word field { get d n words 8 WORD_BITS word field }
 macro put_word word field a n { put words 8 WORD_BITS word field a n }
 
+-- Stops at the current token (see 7-2). `position` may be on the next line already.
+cells token_at 32               -- its first character, `position` is behind it
+macro fail_here message { copy position token_at 32; fail message }
+
 -- Takes the next free number of a table.
 macro take_entry d next bits message {
   cells over
   copy d next 32
   step next 0 bits over
-  if over { fail message }
+  if over { fail_here message }
 }
 
 -- A proc has its cells only once. One that calls itself keeps all that has to
@@ -47,7 +51,7 @@ macro enter frame n {
   cells over
   store_all stack_top frame n 8
   step stack_top 8 STACK_BITS over
-  if over { fail too_deep }
+  if over { fail_here too_deep }
 }
 macro exit frame n {
   step_back stack_top 8 STACK_BITS

@@ -21,7 +21,7 @@ proc allocate {
   copy new_cells next_user 32
   add next_user next_user wanted_cells 32 over
   is_less over next_user end 32
-  if over { } else { fail no_cells }
+  if over { } else { fail_here no_cells }
 }
 
 -- Labels and definitions count down, the ones of base itself count up.
@@ -32,7 +32,7 @@ text too_many_labels "this program needs too many labels"
 macro take_down d next {
   copy d next 32
   step_back next 0 32
-  if next.15 { } else { fail too_many_labels }
+  if next.15 { } else { fail_here too_many_labels }
 }
 
 const CODE_BITS = 14
@@ -73,12 +73,22 @@ macro emit_row letter to a b size {
 cells instruction 104
 cells instruction_at 32 = instruction
 cells spare 32 = SPARE
+-- The core has room for 2^20 instructions. The seed takes less than the first
+-- 250000 of them, and gets a message of its own when the others are used up.
+cells appended 20 = 250000
+text all_code_used "the lines with '#' need too much code"
+proc append_instruction {
+  cells over
+  append instruction_at
+  step appended 0 20 over
+  if over { fail_here all_code_used }
+}
 macro nand_later to a b {
   assign instruction 'n' 8
   copy instruction.8 to 32
   copy instruction.40 a 32
   copy instruction.72 b 32
-  append instruction_at
+  call append_instruction
 }
 proc append_entry {
   cells is_nand
@@ -101,7 +111,9 @@ proc append_entry {
         nand_later entry.8 spare spare
       }
       if is_number_row {
-        if entry.40 { nand_later entry.8 nought nought } else { nand_later entry.8 unit unit }
+        if entry.40 { nand_later entry.8 nought nought } else {
+          nand_later entry.8 unit unit
+        }
         repeat i 31 { copy entry.(40 + i) entry.(41 + i) 1 }
         clear entry.71
       } else {
@@ -113,7 +125,7 @@ proc append_entry {
     }
   } else {
     copy instruction entry 104
-    append instruction_at
+    call append_instruction
   }
 }
 
@@ -145,9 +157,9 @@ proc append_definition {
   define RUN
   assign instruction 'd' 8
   copy instruction.8 definition 32
-  append instruction_at
+  call append_instruction
   assign instruction 'e' 8
-  append instruction_at
+  call append_instruction
   run RUN
   call append_code
 }

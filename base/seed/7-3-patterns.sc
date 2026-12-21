@@ -187,7 +187,7 @@ proc read_left_side {
     if is {
       copy part token_word WORD_BITS
       copy part.13 kind 3
-      if token_end { fail expected_text }
+      if token_end { fail_here expected_text }
       call next_token
     } else {
       call next_token

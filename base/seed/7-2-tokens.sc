@@ -16,7 +16,6 @@ const BRACKET = 6
 
 cells token 3
 cells token_word 32
-cells token_at 32               -- its first character, `position` is behind it
 cells token_glued               -- nothing stands before it
 cells token_end                 -- the end of a line or file
 

@@ -44,7 +44,7 @@ proc define_code {
     call define_core_word
   } else {
     call refuse_other_holes
-    if token_end { fail t_line_end }
+    if token_end { fail_here t_line_end }
     is_token is w_begin
     assign flag 0 32
     copy flag is 1
