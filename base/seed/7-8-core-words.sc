@@ -122,6 +122,18 @@ proc check_place {
   }
 }
 
+-- A hole can be the variable of somebody else, and counting has its own plans.
+proc refuse_lent {
+  cells flag 32
+  get_binding flag 32 binding IS_LENT
+  if flag {
+    call begin_problem
+    call say_name
+    say t_can_not_change
+    call end_problem
+  }
+}
+
 proc core_assign {
   cells frame 160
   const target = frame
@@ -131,7 +143,6 @@ proc core_assign {
   const is_known = frame.128
   cells kind 32
   cells is
-  cells flag 32
   enter frame 160
   get_tree target 32 tree FIRST
   get_tree tree 32 target SIBLING
@@ -166,13 +177,7 @@ proc core_assign {
       }
     }
     if is {
-      get_binding flag 32 binding IS_LENT
-      if flag {
-        call begin_problem
-        call say_name
-        say t_can_not_change
-        call end_problem
-      }
+      call refuse_lent
       get_binding place_type 32 binding BOUND_TYPE
       get_binding place_since 32 binding BOUND_SINCE
       copy value_type type 32
@@ -182,6 +187,17 @@ proc core_assign {
     }
     call look_for_bit
     if is_bit { } else { fail t_no_place }
+    get_tree tree 32 target FIRST
+    get_tree kind 32 tree KIND
+    is_value is kind IS_NAME 32
+    is_value is_bit kind IS_HOLE 32
+    or is is is_bit
+    if is { } else { fail t_no_place }
+    call take_name_of_tree
+    call find_binding
+    if is_unbound { call not_defined }
+    call refuse_lent
+    copy tree target 32
     call translate_value
     copy place_type value_type 32
     copy row_to value_at 32
@@ -209,7 +225,7 @@ proc look_for_bit {
   is_value is_bit number IS_PATTERN 32
   if is_bit {
     get_tree pattern_now 32 tree CONTENT
-    get_pattern meaning_now 32 pattern_now MEANINGS
+    first_meaning meaning_now pattern_now
     get_meaning number 32 meaning_now CORE_WORD
     is_value is_bit number BIT 32
   }
@@ -349,6 +365,14 @@ proc core_count {
     get_tree block_at 32 block BEGINS_AT
     call translate_block
     step now 0 32 is
+  }
+  -- The name ends with the loop. What the block has made stays.
+  copy now counter 32
+  step now 0 32 is
+  is_same is now next_binding 32
+  if is { copy next_binding counter 32 } else {
+    assign now 4294967295 32
+    put_binding counter BOUND_NAME now 32
   }
   assign value_type 0 32
   exit frame 160

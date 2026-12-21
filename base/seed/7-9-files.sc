@@ -211,7 +211,11 @@ proc run_file {
       copy statement_at token_at 32
       is_token is w_end
       if is { copy position token_at 32; fail t_no_end }
+      -- Definitions work the same with a `#`.
+      is_token is w_now
+      if is { call next_token }
       call look_for_definition
+      if is_definition { } else { return_to statement_at }
       if is_definition {
         call look_for_type
         if is_type {
