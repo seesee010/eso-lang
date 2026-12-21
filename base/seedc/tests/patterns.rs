@@ -156,6 +156,33 @@ fn going_back_takes_no_time() {
         "f ".repeat(100)
     );
     run(program).prints("100\n");
+    // Also with several patterns that do not fit.
+    let program = "f $a g :=> ^ 0\nf $a k :=> ^ 0\nf $a l :=> ^ 0\nf $a :=> ^ $a + 1\n";
+    run(format!("{program}# !> {}0", "f ".repeat(20))).prints("20\n");
+    // And in a long file.
+    let patterns: Vec<String> = (0..100)
+        .map(|n| format!("p{n} $a q{n} :=> ^ $a\n"))
+        .collect();
+    let patterns = patterns.concat();
+    let line = |n, depth: usize| {
+        let (open, close) = ("(".repeat(depth), ")".repeat(depth));
+        format!("# x <~ {open}p{n} 1 q{n}{close}\n")
+    };
+    let lines = (0..11).flat_map(|depth| (0..100).map(move |n| line(n, depth)));
+    let lines: String = lines.collect();
+    run(format!("{patterns}{lines}# !> x")).prints("1\n");
+}
+
+#[test]
+fn a_pattern_that_does_not_fit_leaves_nothing_behind() {
+    let program = "h $a $b :=> ^ $a + $b\no $z $w kkkk :=> ^ 0\n\
+        o h $a $m j :=> ^ 0\no $z $w :=> ^ $z\n";
+    run(format!("{program}# !> o h 1 2 - 5")).prints("3\n");
+    let program = "$a ! $b k z 100 :=> ^ 0\n$a ! $b z 10 :=> ^ $a\n";
+    run(format!("{program}# !> -1 ! 5.0")).prints("-1\n");
+    // The first pattern ends its hole at `b`, the second one does not.
+    let program = "$a b $c :=> ^ $a + $c\np $x.. b zz :=> ^ 0\np $x.. :=> ^ $x + $x\n";
+    run(format!("{program}# !> p 1 b 2")).prints("6\n");
     // What the first pattern has read is not left over for the second.
     let nib = "$a ! $b ? :=> ^ 1\n<nib> :=> [4] {\n  $a ! :=> ^ 9\n}\n";
     run(format!("{nib}# !> <nib> ! - 6")).prints("3\n");
@@ -263,6 +290,17 @@ fn types_have_their_own_definitions() {
 }
 
 #[test]
+fn a_type_can_get_more_definitions() {
+    run("<bit> :=> [1] { $a and $b :=> ^ $a & $b }\n# !> 1 + 1; # !> 1.0 and 3.0").prints("2\n1\n");
+    // `-` still uses the old `+`.
+    let int = "<int> :=> [32] {\n  $a ** $b :=> ^ $a - $b\n  $a + $b :=> ^ 9\n}\n";
+    run(format!("{int}# !> 5 ** 3; # !> 1 + 1; # !> 7 - 2")).prints("2\n9\n5\n");
+    // A type of the program is the same everywhere.
+    let nib = |n| format!("<nib> :=> [4] {{ ~$x :=> ^ {n} }}\n# !> <nib> & <nib>\n");
+    run(nib(7) + &nib(8)).prints("7\n8\n");
+}
+
+#[test]
 fn mistakes_are_explained() {
     for (program, message) in [
         (
@@ -287,6 +325,7 @@ fn mistakes_are_explained() {
         ("# !> (1 + 2", "this bracket does not end"),
         ("# @> i : 1..2 { !> i", "this block does not end"),
         ("<t> :=> [4] {\n~$x :=> ^ 1", "this block does not end"),
+        ("<int> :=> [8] { }", "this type has another size already"),
         ("}", "'}' closes nothing"),
         ("# 1 <~ 2", "there is nothing to assign to here"),
         ("# ^ 1", "there is nobody to give this to"),
@@ -374,6 +413,20 @@ fn only_what_does_not_fit_is_refused() {
     let hole = |count| format!("f{} :=> ^ 1", " $a".repeat(count));
     run(hole(14)).prints("");
     fails(&hole(15), "line 1: this pattern has too many parts");
+
+    // Definitions of one line are copied, so this doubles with every line.
+    let doubled = |count| {
+        let lines = (1..=count).map(|n| format!("d{n} $x :=> ^ d{0} (d{0} $x)\n", n - 1));
+        "d0 $x :=> ^ $x\n".to_string() + &lines.collect::<String>() + &format!("# !> d{count} 1")
+    };
+    run(doubled(8)).prints("1\n");
+    let outcome = run(doubled(22));
+    let output = String::from_utf8_lossy(&outcome.output).into_owned();
+    assert!(
+        output.ends_with(": this needs too much code at once\n"),
+        "{output}"
+    );
+    assert_eq!(outcome.end, Ok(1));
 
     // The core has room for 1048576 instructions, but that is not its message.
     let loops = "# @> i : 0..1000 { x <~ x + i }\n".repeat(5);
