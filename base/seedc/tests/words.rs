@@ -5,30 +5,16 @@
 //! Levels 1 to 4 of the tower: the core reads a file and lists its words.
 
 mod common;
+mod tower;
 
 use std::sync::OnceLock;
 
 use common::Outcome;
-use seedc::Source;
-
-const FILES: [(&str, &str); 6] = [
-    ("0-bits.sc", include_str!("../../seed/0-bits.sc")),
-    (
-        "1-characters.sc",
-        include_str!("../../seed/1-characters.sc"),
-    ),
-    ("2-reading.sc", include_str!("../../seed/2-reading.sc")),
-    ("3-ignoring.sc", include_str!("../../seed/3-ignoring.sc")),
-    ("4-names.sc", include_str!("../../seed/4-names.sc")),
-    ("list-words.sc", include_str!("../../seed/list-words.sc")),
-];
+use tower::Random;
 
 fn run(program: impl AsRef<[u8]>) -> Outcome {
     static SEED: OnceLock<String> = OnceLock::new();
-    let seed = SEED.get_or_init(|| {
-        let sources = FILES.map(|(name, text)| Source { name, text });
-        seedc::compile(&sources).expect("the tower compiles")
-    });
+    let seed = SEED.get_or_init(|| tower::compile(include_str!("../../seed/list-words.sc")));
     common::run(seed, program)
 }
 
@@ -107,7 +93,20 @@ fn letters_beyond_ascii_belong_to_names() {
 #[test]
 fn a_text_has_to_end_on_its_line() {
     for program in ["\"", "\"a", "\"a\nb\"", "\"a\\", "\"a\\\"", "\"a\\\nb\""] {
-        run(program).ends_with(1, "error: this text does not end\n");
+        run(program).ends_with(1, "error: line 1: this text does not end\n");
+    }
+}
+
+#[test]
+fn a_message_names_the_line() {
+    for (program, line) in [
+        ("\u{1}", 1),
+        ("\n\u{1}", 2),
+        ("a\r\n\r\n \u{1}", 3),
+        ("-- a\n--\n\"b\"\n\u{1}\n", 4),
+    ] {
+        let message = format!("error: line {line}: a character that means nothing\n");
+        run(program).ends_with(1, message);
     }
 }
 
@@ -117,7 +116,7 @@ fn characters_without_a_meaning_are_refused() {
         if matches!(byte, b'\t' | b'\r' | b'\n') {
             lists([b'a', byte, b'b'], &["a", "b"]);
         } else {
-            run([b'a', byte, b'b']).ends_with(1, "error: a character that means nothing\n");
+            run([b'a', byte, b'b']).ends_with(1, "error: line 1: a character that means nothing\n");
         }
     }
 }
@@ -125,13 +124,13 @@ fn characters_without_a_meaning_are_refused() {
 #[test]
 fn control_characters_are_refused_in_a_text() {
     // Read as an end, the 0 would make one word of these two.
-    run(b"\"a\0b\" \"a\0xdw\"").ends_with(1, "error: a character that means nothing\n");
+    run(b"\"a\0b\" \"a\0xdw\"").ends_with(1, "error: line 1: a character that means nothing\n");
     for byte in (0..32).chain([127]) {
         let program = [b'"', byte, b'"'];
         match byte {
             b'\t' => run(program).prints("\"\t\"\n"),
-            b'\n' => run(program).ends_with(1, "error: this text does not end\n"),
-            _ => run(program).ends_with(1, "error: a character that means nothing\n"),
+            b'\n' => run(program).ends_with(1, "error: line 1: this text does not end\n"),
+            _ => run(program).ends_with(1, "error: line 1: a character that means nothing\n"),
         }
     }
 }
@@ -164,7 +163,7 @@ fn there_is_room_for_16383_words() {
     // Many of them share a list, and all of them have to be found again.
     run(lines(&words).repeat(2)).prints(lines(&words));
     words.push(String::from("more"));
-    run(lines(&words)).ends_with(1, "error: too many words\n");
+    run(lines(&words)).ends_with(1, "error: line 16384: too many words\n");
 }
 
 #[test]
@@ -172,7 +171,7 @@ fn there_is_room_for_512_kib_of_text() {
     // One more for the 0 behind it.
     let word = "a".repeat(512 * 1024 - 2);
     lists(&word, &[&word]);
-    run(format!("{word}aa")).ends_with(1, "error: too many words\n");
+    run(format!("{word}aa")).ends_with(1, "error: line 1: too many words\n");
 }
 
 #[test]
@@ -183,14 +182,7 @@ fn a_known_word_takes_no_more_room() {
 
 #[test]
 fn random_files_give_the_same_words_as_a_simple_reader() {
-    // xorshift32 with a fixed start, so that a failure comes back.
-    let mut state = 0x0e50_ba5e_u32;
-    let mut random = |limit: usize| {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        state as usize % limit
-    };
+    let mut random = Random(0x0e50_ba5e);
     let pieces = [
         "a",
         "b",
@@ -214,8 +206,10 @@ fn random_files_give_the_same_words_as_a_simple_reader() {
         "\"\\\\\"",
     ];
     for _ in 0..400 {
-        let length = random(60);
-        let program: String = (0..length).map(|_| pieces[random(pieces.len())]).collect();
+        let length = random.below(60);
+        let program: String = (0..length)
+            .map(|_| pieces[random.below(pieces.len())])
+            .collect();
         let words = words(&program);
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         lists(&program, &words);
