@@ -19,10 +19,6 @@ env:
   RUST: "1.100.0"
   CARGO_TERM_COLOR: always
 
-defaults:
-  run:
-    working-directory: ${{ matrix.package }}
-
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -32,6 +28,9 @@ jobs:
       matrix:
         package: [core, base/seedc]
     name: lint (${{ matrix.package }})
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +52,9 @@ jobs:
         # Debug checks for overflow, release is what people run.
         profile: [dev, release]
     name: test (${{ matrix.package }}, ${{ matrix.profile }})
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
