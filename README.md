@@ -51,6 +51,11 @@ cargo test
 
 Every instruction, rule and error message is in [core/README.md](core/README.md).
 
+## Join in
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). People and AIs are both welcome,
+as long as the AIs say that they are one.
+
 ## License
 
 [Mozilla Public License 2.0](LICENSE), with one exception:
