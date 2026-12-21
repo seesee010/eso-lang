@@ -4,6 +4,7 @@
 
 //! The command line of seedc. Everything else is in the library.
 
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::{env, fs};
@@ -17,10 +18,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     match run(&paths) {
-        Ok(seed) => {
-            print!("{seed}");
-            ExitCode::SUCCESS
-        }
+        Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("error: {message}");
             ExitCode::FAILURE
@@ -28,7 +26,8 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(paths: &[PathBuf]) -> Result<String, String> {
+/// Reads the files and writes the seed to stdout.
+fn run(paths: &[PathBuf]) -> Result<(), String> {
     let mut files = Vec::new();
     for path in paths {
         let name = path.display().to_string();
@@ -39,5 +38,11 @@ fn run(paths: &[PathBuf]) -> Result<String, String> {
         .iter()
         .map(|(name, text)| Source { name, text })
         .collect();
-    seedc::compile(&sources).map_err(|error| error.to_string())
+    let seed = seedc::compile(&sources).map_err(|error| error.to_string())?;
+    // Not `print!`, that panics if stdout is gone.
+    let mut stdout = io::stdout().lock();
+    let written = stdout
+        .write_all(seed.as_bytes())
+        .and_then(|()| stdout.flush());
+    written.map_err(|error| format!("can not write the seed: {error}"))
 }
