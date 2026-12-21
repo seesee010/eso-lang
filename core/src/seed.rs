@@ -27,11 +27,11 @@ impl<'text> Seed<'text> {
     }
 
     fn skip(&mut self, byte: u8) -> bool {
-        let found = self.rest.first() == Some(&byte);
-        if found {
-            self.rest = &self.rest[1..];
-        }
-        found
+        let Some(rest) = self.rest.strip_prefix(&[byte]) else {
+            return false;
+        };
+        self.rest = rest;
+        true
     }
 
     /// The part after the operator byte, or `None` if the text is broken.
@@ -55,15 +55,11 @@ impl<'text> Seed<'text> {
     }
 
     fn number(&mut self) -> Option<u32> {
-        let mut number = None;
-        while let Some(digit @ b'0'..=b'9') = self.rest.first() {
-            number = Some(
-                number
-                    .unwrap_or(0_u32)
-                    .checked_mul(10)?
-                    .checked_add(u32::from(digit - b'0'))?,
-            );
-            self.rest = &self.rest[1..];
+        let mut number: Option<u32> = None;
+        while let Some((digit @ b'0'..=b'9', rest)) = self.rest.split_first() {
+            let digit = u32::from(digit - b'0');
+            number = Some(number.unwrap_or(0).checked_mul(10)?.checked_add(digit)?);
+            self.rest = rest;
         }
         number
     }
