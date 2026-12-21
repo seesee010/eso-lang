@@ -236,6 +236,43 @@ fn definitions_can_have_a_block() {
     run("g $x :=> ^ 1\nf $x :=> { ^ g $x }\n# !> f 0\ng $x :=> ^ 2\n# !> f 0").prints("1\n2\n");
 }
 
+/// Base keeps what it has read of definitions with one line, and has only room for
+/// some of them.
+#[test]
+fn definitions_can_be_used_again_and_again() {
+    let define = |n| format!("f{n} $a :=> ^ (($a !& $a) !& ($a !& $a)) !& {n}\n");
+    let definitions: Vec<String> = (0..400).map(define).collect();
+    let definitions = definitions.concat();
+    let expected = |n: i32| format!("{}\n", !(7 & n));
+    // Each one alone, twice, and the first ones again when they are long gone.
+    let order: Vec<i32> = (0..400).chain(0..400).chain([0, 399, 0]).collect();
+    let uses: Vec<String> = order.iter().map(|n| format!("# !> f{n} 7\n")).collect();
+    let results: Vec<String> = order.iter().copied().map(expected).collect();
+    run(definitions.clone() + &uses.concat()).prints(results.concat());
+    // All in a single statement. `^ 0` at the end shows that none was mixed up.
+    let sum: Vec<String> = (0..400).map(|n| format!("  !> f{n} 7\n")).collect();
+    let results: Vec<String> = (0..400).map(expected).collect();
+    let program = format!(
+        "{definitions}all :=> {{\n{0}{0}  ^ 0\n}}\n# !> all\n",
+        sum.concat()
+    );
+    run(program).prints(results.concat().repeat(2) + "0\n");
+    // A change counts at once, also through another definition.
+    let program = "g :=> ^ 1\nf :=> ^ g\n# !> f; # !> f\ng :=> ^ 2\n# !> f; # !> g\n";
+    run(program).prints("1\n1\n2\n2\n");
+    // So does a new pattern that fits better to what is in there.
+    run("f $x :=> ^ 5 - $x\n# !> f 3\n5 - $x :=> ^ 100\n# !> f 3").prints("2\n100\n");
+    // Every statement can use definitions as if it was alone.
+    let double = |n| format!("d{} $x :=> ^ d{n} (d{n} $x)\n", n + 1);
+    let doubled: Vec<String> = (0..10).map(double).collect();
+    let uses = "# x <~ d10 x\n".repeat(40);
+    run(format!(
+        "d0 $x :=> ^ $x\n{}# x <~ 5\n{uses}# !> x",
+        doubled.concat()
+    ))
+    .prints("5\n");
+}
+
 #[test]
 fn a_definition_has_its_own_variables() {
     run("f $x :=> { y <~ $x; ^ y }\n# y <~ 1; # !> f 5; # !> y").prints("5\n1\n");
