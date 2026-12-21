@@ -27,8 +27,8 @@ pub(crate) enum Op {
     Unknown(u8),
 }
 
-impl Op {
-    pub(crate) fn from_byte(byte: u8) -> Self {
+impl From<u8> for Op {
+    fn from(byte: u8) -> Self {
         match byte {
             b'n' => Self::Nand,
             b'j' => Self::Jump,
@@ -49,7 +49,9 @@ impl Op {
             other => Self::Unknown(other),
         }
     }
+}
 
+impl Op {
     /// How many operands the seed text must give, or `None` if any number
     /// that fits is fine.
     pub(crate) fn operand_count(self) -> Option<usize> {

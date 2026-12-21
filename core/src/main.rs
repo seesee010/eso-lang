@@ -34,7 +34,7 @@ fn run(base: PathBuf, program: PathBuf) -> Result<u8, Error> {
     let Some(program_file) = open_file(&program) else {
         return Err(Error::CannotOpenProgram(program));
     };
-    Machine::new(&seed, program_file, BufWriter::new(stdout()?))?.run()
+    Machine::try_new(&seed, program_file, BufWriter::new(stdout()?))?.run()
 }
 
 /// Stdout as a plain file. `io::stdout` would flush at every newline and hide

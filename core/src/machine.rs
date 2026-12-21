@@ -59,7 +59,7 @@ impl<W: Write> Machine<W> {
     ///
     /// # Errors
     /// If the seed is broken, too long, or its labels clash.
-    pub fn new(seed: &[u8], program: File, output: W) -> Result<Self, Error> {
+    pub fn try_new(seed: &[u8], program: File, output: W) -> Result<Self, Error> {
         let mut machine = Self {
             world: World::new(),
             code: Vec::new(),
@@ -269,7 +269,7 @@ impl<W: Write> Machine<W> {
         // The additions can not overflow: each read before them showed that
         // `at` is in the world.
         let at = self.world.number(pointer)?;
-        let op = Op::from_byte(self.world.byte(at)?);
+        let op = Op::from(self.world.byte(at)?);
         let operands = [
             self.world.number(at + 8)?,
             self.world.number(at + 40)?,
@@ -365,7 +365,7 @@ mod tests {
 
     fn machine(seed: &[u8]) -> Machine<Vec<u8>> {
         let program = File::open("/dev/null").expect("/dev/null opens");
-        Machine::new(seed, program, Vec::new()).expect("the seed is fine")
+        Machine::try_new(seed, program, Vec::new()).expect("the seed is fine")
     }
 
     #[test]

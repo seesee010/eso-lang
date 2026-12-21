@@ -7,13 +7,13 @@ use crate::{Error, Layer};
 
 /// Reads seed text one instruction at a time, so the first problem in the
 /// file is also the one that gets reported.
-pub(crate) struct Seed<'a> {
-    rest: &'a [u8],
+pub(crate) struct Seed<'text> {
+    rest: &'text [u8],
     count: usize,
 }
 
-impl<'a> Seed<'a> {
-    pub(crate) fn new(text: &'a [u8]) -> Self {
+impl<'text> Seed<'text> {
+    pub(crate) fn new(text: &'text [u8]) -> Self {
         Self {
             rest: text,
             count: 0,
@@ -36,7 +36,7 @@ impl<'a> Seed<'a> {
 
     /// The part after the operator byte, or `None` if the text is broken.
     fn instruction(&mut self, operator: u8) -> Option<Instruction> {
-        let op = Op::from_byte(operator);
+        let op = Op::from(operator);
         let mut operands = [0; 3];
         let mut count = 0;
         while !self.skip(b';') {
