@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The part "Layers" of README.md: who gets which layer, who owns what, who may
 //! lock and who may write below the border. Attacks are in `attacks.rs`, the
 //! overview is in `core.rs`.

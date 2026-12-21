@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! A hostile library against README.md, "Layers". Base trusts none of the code
 //! that a library brings along, so every attempt has to fail with the right
 //! message. The overview is in `core.rs`.

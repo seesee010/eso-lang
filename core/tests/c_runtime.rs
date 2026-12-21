@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Tests for `c/eso_rt.h`, the C part. They write small C programs in the style
 //! that base generates, compile them with real C compilers and run them. The
 //! differential tests run the same instructions in the Rust core as well.

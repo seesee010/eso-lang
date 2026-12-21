@@ -1,3 +1,7 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The eso core: a bit machine with 16 instructions, layers and locks.
 //!
 //! `README.md` next to this crate is the contract. The machine reads a seed

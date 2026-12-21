@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 /* eso_rt.h: the C part of eso. Generated programs include this file.
  *
  * The world is the array m. One cell is one bit and holds 0 or 1.
