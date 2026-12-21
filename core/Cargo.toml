@@ -8,6 +8,10 @@ publish = false
 [lib]
 name = "eso_core"
 
+[[bin]]
+name = "eso-core"
+path = "src/main.rs"
+
 [lints.rust]
 unsafe_code = "forbid"
 
