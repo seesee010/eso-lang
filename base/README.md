@@ -111,6 +111,11 @@ of the design document. This is how base does it:
 - **A definition with a block becomes code of its own**, once for each combination
   of types. It is made again after a new definition, because that may change what
   it means.
+- **A program does not change `base.eso`.** What it defines again is only new for
+  itself. Definitions inside of a type are the exception. They belong to the values
+  of that type, so they count wherever these are used.
+- **The name of a loop ends with the loop.** The variables that the block has made
+  stay.
 
 What is missing for now:
 
@@ -119,6 +124,8 @@ What is missing for now:
 - Definitions that call themselves.
 - `@>` only counts, up to 1023, and both ends have to be known while compiling. The
   body is there once for each round.
+- Definitions of one line that use each other twice, again and again, double their
+  code with every step. After 14 steps it is too much. With a block they do not.
 - `?>`, texts, and with them everything that needs a decision at runtime.
 
 ## Messages
@@ -130,6 +137,7 @@ What is missing for now:
 | `error: line 3: too many words` | words or text do not fit |
 | `error: line 3: this number is too big` | above 4294967295 |
 | `error: line 3: too much source code` | the files do not fit |
+| `error: line 3: the lines with '#' need too much code` | all of them together, the core has room for 1048576 instructions |
 | `error: line 3: 'x' is not defined` | nobody has made this name |
 | `error: line 3: '+' makes no sense here` | no pattern goes on like that |
 | `error: line 3: '+' does not know what to do with <int> and <bit>` | no meaning fits these types |

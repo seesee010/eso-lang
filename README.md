@@ -15,7 +15,7 @@
 
 ```
 $a + $b :=> {
-  carry <~ 0
+  carry <~ <bit>
   sum   <~ <int>
   @> i : 0..31 {
     sum.i <~ $a.i >< $b.i >< carry
