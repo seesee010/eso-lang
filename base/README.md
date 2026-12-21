@@ -112,8 +112,10 @@ of the design document. This is how base does it:
   of types. It is made again after a new definition, because that may change what
   it means.
 - **A program does not change `base.eso`.** What it defines again is only new for
-  itself. Definitions inside of a type are the exception. They belong to the values
-  of that type, so they count wherever these are used.
+  itself. The types of a program are the exception. Their definitions belong to the
+  values, so they count wherever these are used.
+- **A type can be defined several times**, to add something to it. It has to keep
+  its size. That also works with `<int>` and `<bit>`.
 - **The name of a loop ends with the loop.** The variables that the block has made
   stay.
 
@@ -125,7 +127,9 @@ What is missing for now:
 - `@>` only counts, up to 1023, and both ends have to be known while compiling. The
   body is there once for each round.
 - Definitions of one line that use each other twice, again and again, double their
-  code with every step. After 14 steps it is too much. With a block they do not.
+  work with every step. A single statement or block can use 8191 of them, then a
+  message says that it is too much. A definition with a block is translated only
+  once, so it does not have this problem.
 - `?>`, texts, and with them everything that needs a decision at runtime.
 
 ## Messages
