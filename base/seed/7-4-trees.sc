@@ -8,13 +8,16 @@
 -- belong to it. `tree` is the result, or 0 if nothing fits.
 
 -- Fields of a tree.
-const TREE_BITS = 12
+const TREE_BITS = 13
+const STATEMENT_BITS = 12       -- the trees behind these are kept, see 7-7
+const KEPT_TREES = 4096
+const MOST_KEPT = 2048
 const KIND = 0
 const CONTENT = 1               -- a number, word or pattern, depending on the kind
 const FIRST = 2                 -- the first child
 const SIBLING = 3               -- the next child of the same tree
 const BEGINS_AT = 4             -- its first token
-cells trees (256 * 4096)
+cells trees (256 * (KEPT_TREES + MOST_KEPT))
 cells next_tree 32 = 1
 cells tree 32
 macro get_tree d n tree field { get d n trees 8 TREE_BITS tree field }
@@ -69,7 +72,7 @@ cells new_first 32
 cells new_begin 32
 proc add_tree {
   cells none 32
-  take_entry tree next_tree TREE_BITS statement_too_long
+  take_entry tree next_tree STATEMENT_BITS statement_too_long
   put_tree tree KIND new_kind 32
   put_tree tree CONTENT new_content 32
   put_tree tree FIRST new_first 32
@@ -85,7 +88,7 @@ proc copy_tree {
   field_at at trees 8 TREE_BITS tree 0
   load_all row at 160 8
   assign row.96 0 32
-  take_entry tree next_tree TREE_BITS statement_too_long
+  take_entry tree next_tree STATEMENT_BITS statement_too_long
   field_at at trees 8 TREE_BITS tree 0
   store_all at row 160 8
 }

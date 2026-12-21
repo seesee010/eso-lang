@@ -7,21 +7,25 @@
 
 -- A table has 2^bits entries with 2^size cells each, and starts at a multiple of
 -- its whole size. The cells of an entry are fields of 32, counted from 0.
+-- `at` has to begin with the address of the table, only the rest is set.
+macro set_field at size bits index field {
+  copy at.size index bits
+  assign at.5 field (size - 5)
+}
 macro field_at at table size bits index field {
   cells t 32 = table
-  copy t.size index bits
-  assign t.5 field (size - 5)
+  set_field t size bits index field
   copy at t 32
 }
 macro get d n table size bits index field {
-  cells at 32
-  field_at at table size bits index field
-  load_all d at n 5
+  cells t 32 = table
+  set_field t size bits index field
+  load_all d t n 5
 }
 macro put table size bits index field a n {
-  cells at 32
-  field_at at table size bits index field
-  store_all at a n 5
+  cells t 32 = table
+  set_field t size bits index field
+  store_all t a n 5
 }
 
 -- The words from level 4 are such a table, with the first two fields in use.

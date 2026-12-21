@@ -221,6 +221,7 @@ proc run_statement {
   emit 'e' nought nought nought
   call run_code
   assign next_tree 1 32
+  call make_room
   return_to after
 }
 
