@@ -115,8 +115,9 @@ fn a_program_has_variables_loops_and_definitions() {
     let text = "x <~ 40\nx <~ x + 2\n!> x\n\
                 s <~ 0\n@> i : 1..10 { s <~ s + i }\n!> s\n\
                 f $a :=> { ^ $a + 1 }\n!> f 41\n\
+                g $a :=> { !> $a }\ng 7\n\
                 x <~ 5\n!> x.0\n!> x.1\n";
-    program(text, "", "42\n55\n42\n1\n0\n");
+    program(text, "", "42\n55\n42\n7\n1\n0\n");
 }
 
 #[test]

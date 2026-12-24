@@ -95,6 +95,31 @@ text out_one "1"
 
 cells out_entry 128
 cells out_letter 8
+
+-- C warns about labels that no jump uses, so only those are written. Labels
+-- have 16 bits.
+cells used_labels 65536
+macro point_to_label at label { assign at used_labels 32; copy at label 16 }
+proc find_used_labels {
+  cells index 32
+  assign index 0 32
+  loop {
+    cells at 32
+    cells stop
+    cells is
+    is_same stop index next_kept_code 32
+    leave stop
+    field_at at kept_code 7 KEEP_BITS index 0
+    load_all out_entry at 128 7
+    is_value is out_entry 'j' 8
+    if is {
+      point_to_label at out_entry.40
+      store at one
+    }
+    step index 0 32 stop
+  }
+}
+
 -- A row of cells is written one cell after the other, like `append_entry` does.
 proc write_row {
   cells is_nand
@@ -155,6 +180,11 @@ proc write_entry {
     say out_number_end
   }
   is_value is out_letter 'l' 8
+  if is {
+    cells at 32
+    point_to_label at out_entry.8
+    load is at
+  }
   if is {
     say out_label
     say_number out_entry.8
@@ -219,6 +249,7 @@ proc write_kept {
 proc write_c {
   if has_program {
     say out_head
+    call find_used_labels
     assign out_wanted DEFINITION_ROW 8
     call write_kept
     say out_main
