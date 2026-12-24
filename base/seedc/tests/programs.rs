@@ -136,6 +136,23 @@ fn a_program_can_compare() {
 }
 
 #[test]
+fn a_program_decides_while_it_runs() {
+    let mut random = Random(0x0e50_000b);
+    let mut text =
+        String::from("sign $n :=> {\n  ?> $n < 0 { ^ 0 - 1 }\n  ?> $n == 0 { ^ 0 }\n  ^ 1\n}\n");
+    let mut expected = String::new();
+    for _ in 0..30 {
+        text.push_str("!> sign (");
+        let value = term(&mut random, 2, &mut text);
+        text.push_str(")\n");
+        writeln!(expected, "{}", value.signum()).unwrap();
+    }
+    text.push_str("y <~ 0\n?> y { !> 1 }\n?> 1 { z <~ 5 }\n!> z\n");
+    expected.push_str("5\n");
+    program(&text, "", &expected);
+}
+
+#[test]
 fn without_lines_for_the_program_there_is_no_c() {
     compile("# !> 1").prints("1\n");
     compile("f $a :=> { ^ $a + 1 }\n# !> f 1").prints("2\n");
