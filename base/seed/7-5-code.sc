@@ -12,11 +12,19 @@ const shown = user              -- what `!>` prints, because base can not be ask
 const SPARE = user + 64         -- a copied bit is here for a moment
 cells next_user 32 = SPARE + 1
 text no_cells "this program needs too many cells"
+-- The upper half is a stack for definitions that call themselves: 128 frames
+-- of 2^FRAME_BITS cells. A frame starts at a multiple of its size, so going to
+-- the next cell in it changes one or two bits of the pointer most of the time.
+const STACK_AT = user + USER_SIZE / 2
+const FRAME_BITS = 13
+const FRAME_SIZE = 8192         -- 2^FRAME_BITS
+const STACK_BITS_ABOVE = 7      -- the bits that count frames
+cells stack_pointer 32 = STACK_AT
 
 cells wanted_cells 32
 cells new_cells 32
 proc allocate {
-  cells end 32 = user + USER_SIZE + 1
+  cells end 32 = STACK_AT + 1
   cells over
   copy new_cells next_user 32
   add next_user next_user wanted_cells 32 over

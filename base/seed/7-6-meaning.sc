@@ -10,7 +10,9 @@ text t_line_end "this statement is not finished"
 text t_no_value "this gives no value"
 text t_does_not_know " does not know what to do with "
 text t_and " and "
-text t_calls_itself " calls itself, that does not work yet"
+text t_calls_itself " calls itself through another definition, that does not work yet"
+text t_gives_late " calls itself before it gives a value"
+text t_big_frame " needs too many cells to call itself"
 
 cells block_at 32               -- the `{` or the line that is translated next
 cells core_number 32            -- the core word that is used next

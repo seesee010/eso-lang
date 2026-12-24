@@ -125,6 +125,10 @@ of the design document. This is how base does it:
   values, so they count wherever these are used.
 - **A type can be defined several times**, to add something to it. It has to keep
   its size. That also works with `<int>` and `<bit>`.
+- **A definition can call itself.** Before such a call its cells go onto a stack,
+  and they come back after the result is copied. The cells of definitions that
+  were first used inside of it are left out, because they are not running then.
+  A frame has room for 8192 cells, and calls can go 127 deep.
 - **The name of a loop ends with the loop.** The variables that the block has made
   stay.
 - **`?>` runs its block if any bit of the value is set.** A value that is known
@@ -138,7 +142,7 @@ What is missing for now:
 
 - `:=>>`, `'` for the older meaning, and imports.
 - `$&x` and `$*x` outside of `base.eso`, and blocks as values.
-- Definitions that call themselves.
+- Definitions that call each other in a circle, like `f` calls `g` calls `f`.
 - `@>` only counts, up to 1023, and both ends have to be known while compiling. The
   body is there once for each round.
 - Definitions of one line that use each other twice, again and again, double their
@@ -169,7 +173,7 @@ definition with a block, and writes all of it as C when the program has ended.
   and clang.
 - There is room for 16383 entries of code, for the whole program and all of its
   definitions. A row of cells that belong together is one entry. Variables of the
-  program have 2097152 cells, which is 65536 numbers.
+  program have 1048576 cells, which is 32768 numbers. The other half is the stack.
 
 ## Messages
 
@@ -187,6 +191,10 @@ definition with a block, and writes all of it as C when the program has ended.
 | `error: line 3: 'x' was made while compiling, the program can not see it` | the program uses a variable of a line with `#` |
 | `error: line 3: 'x' only exists when the program runs` | a line with `#` uses a variable of the program |
 | `error: line 3: this program needs too much code` | all lines without `#` and their definitions together |
+| `error: line 3: 'f' calls itself before it gives a value` | the type of the result is not known yet |
+| `error: line 3: 'f' calls itself through another definition, that does not work yet` | `f` calls `g`, which calls `f` |
+| `error: line 3: 'f' needs too many cells to call itself` | more than 8192 cells would go onto the stack |
+| `error: this calls itself too deeply` | more than 127 calls deep, while compiling or in the program, which writes it to stderr |
 | `error: line 3: '+' makes no sense here` | no pattern goes on like that |
 | `error: line 3: '+' does not know what to do with <int> and <bit>` | no meaning fits these types |
 | `error: line 3: base.eso line 17: ...` | line 3 used something from `base.eso`, and that went wrong |

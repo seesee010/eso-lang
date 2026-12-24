@@ -48,13 +48,20 @@ fn compilers() -> Vec<&'static str> {
 
 /// Builds the C with every compiler, runs it, and gives what it printed.
 fn run_c(c: &str) -> String {
+    let (code, output, errors) = run_c_to_end(c);
+    assert!(code == 0 && errors.is_empty(), "{code}: {errors}");
+    output
+}
+
+/// Like `run_c`, but gives the exit code and stderr too.
+fn run_c_to_end(c: &str) -> (i32, String, String) {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let count = COUNT.fetch_add(1, Ordering::Relaxed);
     let folder = env::temp_dir().join(format!("seedc-c-{}-{count}", process::id()));
     fs::create_dir_all(&folder).expect("the temporary folder takes folders");
     let source = folder.join("program.c");
     fs::write(&source, c).expect("the folder was just made");
-    let mut printed: Option<String> = None;
+    let mut printed: Option<(i32, String, String)> = None;
     for compiler in compilers() {
         let binary = folder.join(format!("program-{compiler}"));
         let built = Command::new(compiler)
@@ -69,11 +76,11 @@ fn run_c(c: &str) -> String {
             "{compiler}: {errors}"
         );
         let ran = Command::new(&binary).output().unwrap();
-        assert!(
-            ran.status.success() && ran.stderr.is_empty(),
-            "{compiler}: {ran:?}"
+        let output = (
+            ran.status.code().unwrap(),
+            String::from_utf8(ran.stdout).unwrap(),
+            String::from_utf8(ran.stderr).unwrap(),
         );
-        let output = String::from_utf8(ran.stdout).unwrap();
         if let Some(earlier) = &printed {
             assert_eq!(earlier, &output, "{compiler} differs");
         }
@@ -157,6 +164,24 @@ fn a_program_loops_while_it_runs() {
     let text = "s <~ 0\nn <~ 0\n@> n < 100 { n <~ n + 1; s <~ s + n }\n!> s\n\
                 x <~ 3\n@> x > 0 { !> x; x <~ x - 1 }\n";
     program(text, "", "5050\n3\n2\n1\n");
+}
+
+#[test]
+fn a_program_can_call_itself() {
+    let fact = "fact $n :=> {\n  ?> $n == 0 { ^ 1 }\n  ^ $n * fact ($n - 1)\n}\n";
+    let fib = "fib $n :=> {\n  ?> $n < 2 { ^ $n }\n  ^ fib ($n - 1) + fib ($n - 2)\n}\n";
+    let text = format!("{fact}{fib}x <~ 10\n!> fact x\n!> fact 12\n!> fib 15\n");
+    program(&text, "", "3628800\n479001600\n610\n");
+}
+
+#[test]
+fn a_program_that_calls_itself_too_deeply_stops() {
+    let down = "down $n :=> {\n  ?> $n == 0 { ^ 7 }\n  ^ down ($n - 1)\n}\n";
+    let output = compile(format!("{down}!> down 127\n!> down 128\n")).output;
+    let output = String::from_utf8(output).unwrap();
+    let (code, printed, errors) = run_c_to_end(&output);
+    assert_eq!((code, printed.as_str()), (1, "7\n"));
+    assert_eq!(errors, "error: this calls itself too deeply\n");
 }
 
 #[test]
