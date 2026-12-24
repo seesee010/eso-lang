@@ -22,7 +22,7 @@ fn run(program: impl AsRef<[u8]>) -> Outcome {
         // Base opens base/base.eso, starting from the current folder.
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         env::set_current_dir(root).expect("the repository is there");
-        tower::compile("7-9-files.sc", include_str!("../../seed/base.sc"))
+        tower::compile("9-c.sc", include_str!("../../seed/base.sc"))
     });
     common::run(seed, program)
 }
@@ -326,10 +326,6 @@ fn a_type_can_get_more_definitions() {
 #[test]
 fn mistakes_are_explained() {
     for (program, message) in [
-        (
-            "!> 1",
-            "programs do not work yet, only lines with '#' in front",
-        ),
         ("# !> x", "'x' is not defined"),
         ("# !> 1 +", "this statement is not finished"),
         ("# !> 1 +\n2", "this statement is not finished"),
