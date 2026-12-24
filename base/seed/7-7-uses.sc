@@ -181,8 +181,10 @@ const GIVES_TYPE = 3
 const GIVES_AT = 4
 const DEFINITION = 5            -- its number in the core
 const IS_READY = 6
+const CELLS_END = 7             -- the cells from PARAMETERS up to here are its own
 const SIGNATURE = 8             -- the types, 8 cells for each
 cells instances (512 * 1024)
+cells current_instance 32          -- the one that is translated now
 cells next_instance 32 = 1
 cells instance 32
 macro get_instance d n field { get d n instances 9 INSTANCE_BITS instance field }
@@ -245,6 +247,7 @@ proc make_instance {
   const instance_now = frame.192
   const old_way = frame.224
   const old_uses = frame.226
+  const old_current = frame.241
   cells is
   cells older 32
   cells at 32
@@ -262,6 +265,8 @@ proc make_instance {
 
   take_entry instance next_instance INSTANCE_BITS too_many_instances
   copy instance_now instance 32
+  copy old_current current_instance INSTANCE_BITS
+  copy current_instance instance 32
   get_meaning older 32 meaning INSTANCES
   put_instance NEXT older 32
   put_meaning meaning INSTANCES instance 32
@@ -290,18 +295,22 @@ proc make_instance {
   assign give_way TO_RESULT 2
   assign result_type 0 32
   take_down end_label next_label
+  -- The number comes first, because the block may call it.
+  take_down definition next_definition
+  put_instance DEFINITION definition 32
   copy block_at body 32
   call translate_block
   emit 'l' end_label nought nought
   emit 'e' nought nought nought
-  take_down definition next_definition
+  copy instance instance_now 32
+  get_instance definition 32 DEFINITION
   call append_definition
 
   copy instance instance_now 32
   put_instance GIVES_TYPE result_type 32
   put_instance GIVES_AT result_at 32
-  put_instance DEFINITION definition 32
   put_instance IS_READY unit 32
+  put_instance CELLS_END next_user 32
   restore first_binding old_first 16
   restore next_binding old_next 16
   restore next_tree old_tree 16
@@ -311,25 +320,40 @@ proc make_instance {
   copy result_at old_at 32
   copy uses old_uses USE_BITS
   copy give_way old_way 2
+  restore current_instance old_current INSTANCE_BITS
   exit frame 256
 }
+
+-- For definitions that call themselves, see `push_frame`.
+cells frame_at 32
+cells frame_end 32
+cells frame_temp 32             -- four cells for the carry of the pointer
+cells frame_bit 32
+cells frame_value 32
+cells row_of_one 8 = 1
+cells pointer_at 32 = stack_pointer
+cells is_load
+cells is_down
+cells is_counting
+cells frame_carry 32
 
 proc call_block {
   cells to 32
   cells is
   cells number 32
+  cells is_itself
   call sign
   call find_instance
   is_zero is instance 32
   if is { call make_instance }
+  clear is_itself
   get_instance number 32 IS_READY
-  if number { } else {
-    call begin_problem
-    call say_pattern
-    say t_calls_itself
-    call end_problem
-  }
+  if number { } else { call check_itself; set is_itself }
   get_instance to 32 PARAMETERS
+  if is_itself {
+    copy frame_at to 32
+    call push_frame
+  }
   copy argument first_argument 32
   loop {
     is_same is argument next_argument 32
@@ -346,9 +370,11 @@ proc call_block {
   -- The next call overwrites the result, so keep a copy.
   clear value_is_known
   get_instance value_type 32 GIVES_TYPE
+  if is_itself { copy value_type result_type 32 }
   is_zero is value_type 32
   if is { } else {
     get_instance value_at 32 GIVES_AT
+    if is_itself { copy value_at result_at 32 }
     get_type wanted_cells 32 value_type TYPE_SIZE
     call allocate
     copy to new_cells 32
@@ -356,4 +382,193 @@ proc call_block {
     call copy_value
     copy value_at to 32
   }
+  if is_itself { call pop_frame }
+}
+
+-- A definition that calls itself. Its cells are those from PARAMETERS up to
+-- `next_user`, and the call would overwrite them. So they go onto the stack
+-- before the call, and come back after the result is copied.
+proc check_itself {
+  cells is
+  is_same is instance current_instance 32
+  if is { } else {
+    call begin_problem
+    call say_pattern
+    say t_calls_itself
+    call end_problem
+  }
+  is_zero is result_type 32
+  if is {
+    call begin_problem
+    call say_pattern
+    say t_gives_late
+    call end_problem
+  }
+}
+
+-- Sets bit `frame_bit` of the stack pointer to `frame_value`, while it runs.
+proc emit_pointer_bit {
+  cells to 32
+  cells over
+  assign to stack_pointer 32
+  add to to frame_bit 32 over
+  emit_row NUMBER_ROW to frame_value nought row_of_one
+}
+-- Goes through the cells of the frame. `is_load` reads them back. Definitions
+-- that were first used while this one was translated have their cells in
+-- between. They are not running while it calls itself, so they are left out.
+proc emit_frame_cells {
+  cells index 32
+  cells cell 32
+  cells other 32
+  cells skip_from 32
+  cells skip_to 32
+  cells saved 32
+  cells limit 32 = FRAME_SIZE
+  cells over
+  cells is
+  cells found
+  copy saved instance 32
+  copy cell frame_at 32
+  assign index 0 32
+  copy other current_instance 32
+  step other 0 32 over
+  loop {
+    clear found
+    loop {
+      is_same is other next_instance 32
+      leave is
+      copy instance other 32
+      get_instance skip_from 32 PARAMETERS
+      get_instance skip_to 32 CELLS_END
+      step other 0 32 over
+      -- One inside of a skipped one is skipped already.
+      is_less is skip_from cell 32
+      not found is
+      leave found
+    }
+    if found { } else {
+      copy skip_from frame_end 32
+      copy skip_to frame_end 32
+    }
+    loop {
+      is_same over cell skip_from 32
+      leave over
+      is_same over index limit 32
+      if over {
+        copy instance saved 32
+        call begin_problem
+        call say_pattern
+        say t_big_frame
+        call end_problem
+      }
+      -- From index - 1 to index, the lowest 1 of index is new, and the bits
+      -- below it were 1 and are 0 now.
+      is_zero over index 32
+      or over over is_counting
+      if over { } else {
+        loop {
+          repeat b FRAME_BITS {
+            assign frame_bit b 32
+            assign frame_value 0 32
+            copy frame_value index.b 1
+            call emit_pointer_bit
+            leave index.b
+          }
+          leave one
+        }
+      }
+      if is_counting { } else {
+        if is_load { emit 'r' cell pointer_at nought } else { emit 'w' pointer_at cell nought }
+      }
+      step cell 0 32 over
+      step index 0 32 over
+    }
+    copy cell skip_to 32
+    is_same is cell frame_end 32
+    leave is
+  }
+  copy instance saved 32
+  -- Back to the start of the frame.
+  is_zero is index 32
+  or is is is_counting
+  if is { } else {
+    step_back index 0 32
+    assign frame_value 0 32
+    repeat b FRAME_BITS {
+      if index.b {
+        assign frame_bit b 32
+        call emit_pointer_bit
+      }
+    }
+  }
+}
+-- Adds or takes 1 from the bits that count frames, while it runs. Both have
+-- t = x !& c, and x becomes (x !& t) !& (c !& t). Up, the carry is x & c, which
+-- is t !& t. Down, it is c & ~x, which is (c !& t) !& (c !& t).
+proc emit_frame_step {
+  cells t 32
+  cells u 32
+  cells w 32
+  cells x 32
+  cells over
+  copy t frame_temp 32
+  copy u t 32
+  step u 0 32 over
+  copy w u 32
+  step w 0 32 over
+  copy frame_carry w 32
+  step frame_carry 0 32 over
+  emit_row NUMBER_ROW frame_carry unit nought row_of_one
+  repeat b STACK_BITS_ABOVE {
+    assign x (stack_pointer + FRAME_BITS + b) 32
+    emit_row NAND_ROW t x frame_carry row_of_one
+    emit_row NAND_ROW u x t row_of_one
+    emit_row NAND_ROW w frame_carry t row_of_one
+    emit_row NAND_ROW x u w row_of_one
+    if is_down {
+      emit_row NAND_ROW frame_carry w w row_of_one
+    } else {
+      emit_row NAND_ROW frame_carry t t row_of_one
+    }
+  }
+}
+text t_too_deep "error: this calls itself too deeply"
+proc too_deep {
+  cells failure 8 = 1
+  say t_too_deep
+  output newline
+  quit failure
+}
+const TOO_DEEP = proc too_deep
+proc push_frame {
+  cells deep 32
+  cells after 32
+  cells number 32 = TOO_DEEP
+  copy frame_end next_user 32
+  -- Counting first finds a frame that is too big before it makes any code.
+  set is_counting
+  call emit_frame_cells
+  clear is_counting
+  assign wanted_cells 4 32
+  call allocate
+  copy frame_temp new_cells 32
+  clear is_load
+  call emit_frame_cells
+  clear is_down
+  call emit_frame_step
+  take_down deep next_label
+  take_down after next_label
+  -- The carry of the last bit is set when there are no frames left.
+  emit 'j' frame_carry deep nought
+  emit 'j' unit after nought
+  emit 'l' deep nought nought
+  emit 'c' number nought nought
+  emit 'l' after nought nought
+}
+proc pop_frame {
+  set is_down
+  call emit_frame_step
+  set is_load
+  call emit_frame_cells
 }

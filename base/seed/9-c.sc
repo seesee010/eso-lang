@@ -66,7 +66,7 @@ proc program_statement {
 
 -- Writing. Numbers are printed with `print_number`, which empties `print_me`.
 macro say_number n { copy print_me n 32; call print_number }
-text out_head "#include \"eso_rt.h\"\n\nvoid show_int(uint32_t at) {\n  (void)printf(\"%ld\\n\", (long)eso_get_int(at));\n}\n\nvoid show_bit(uint32_t at) {\n  (void)printf(\"%u\\n\", eso_get_bit(at));\n}\n\n"
+text out_head "#include \"eso_rt.h\"\n\nvoid show_int(uint32_t at) {\n  (void)printf(\"%ld\\n\", (long)eso_get_int(at));\n}\n\nvoid show_bit(uint32_t at) {\n  (void)printf(\"%u\\n\", eso_get_bit(at));\n}\n\nvoid too_deep(void) {\n  (void)fflush(stdout);\n  (void)fputs(\"error: this calls itself too deeply\\n\", stderr);\n  exit(1);\n}\n\n"
 text out_function "void f"
 text out_open "(void) {\n"
 text out_close "}\n\n"
@@ -90,6 +90,13 @@ text out_call_end "();\n"
 text out_show_int "  show_int("
 text out_show_bit "  show_bit("
 text out_show_end ");\n"
+text out_too_deep "  too_deep();\n"
+text out_pointer "m[addr("
+text out_store "  m[addr("
+text out_paren ")"
+text out_pointer_end ")]"
+text out_stack "  eso_set("
+text out_stack_end ", 32, "
 text out_zero "0"
 text out_one "1"
 
@@ -195,19 +202,44 @@ proc write_entry {
     cells shown_at 32 = shown
     cells is_int
     cells is_bit
+    cells is_deep
     is_value is_int out_entry.8 PRINT_INT 32
     is_value is_bit out_entry.8 PRINT_BIT 32
+    is_value is_deep out_entry.8 TOO_DEEP 32
     if is_int { say out_show_int }
     if is_bit { say out_show_bit }
+    if is_deep { say out_too_deep }
     or is is_int is_bit
     if is {
       say_number shown_at
       say out_show_end
-    } else {
+    }
+    or is is is_deep
+    if is { } else {
       say out_call
       say_number out_entry.8
       say out_call_end
     }
+  }
+  is_value is out_letter 'r' 8
+  if is {
+    say out_cell
+    say_number out_entry.8
+    say out_gets
+    say out_pointer
+    say_number out_entry.40
+    say out_pointer_end
+    say out_number_end
+  }
+  is_value is out_letter 'w' 8
+  if is {
+    say out_store
+    say_number out_entry.8
+    say out_paren
+    say out_gets
+    say out_from
+    say_number out_entry.40
+    say out_from_end
   }
   is_value is out_letter 'e' 8
   if is { say out_close }
@@ -252,7 +284,14 @@ proc write_c {
     call find_used_labels
     assign out_wanted DEFINITION_ROW 8
     call write_kept
+    cells pointer_at 32 = stack_pointer
+    cells stack_at 32 = STACK_AT
     say out_main
+    say out_stack
+    say_number pointer_at
+    say out_stack_end
+    say_number stack_at
+    say out_show_end
     assign out_wanted PROGRAM_ROW 8
     call write_kept
     say out_end

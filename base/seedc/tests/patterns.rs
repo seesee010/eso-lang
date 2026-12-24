@@ -123,6 +123,34 @@ fn a_loop_runs_while_its_condition_holds() {
     run(program).prints("0\n1\n1\n2\n");
 }
 
+const FACT: &str = "fact $n :=> {\n  ?> $n == 0 { ^ 1 }\n  ^ $n * fact ($n - 1)\n}\n";
+
+#[test]
+fn a_definition_can_call_itself() {
+    run(format!("{FACT}# !> fact 5; # !> fact 12")).prints("120\n479001600\n");
+    let fib = "fib $n :=> {\n  ?> $n < 2 { ^ $n }\n  ^ fib ($n - 1) + fib ($n - 2)\n}\n";
+    run(format!("{fib}# !> fib 10")).prints("55\n");
+    // 127 calls deep, but not 128.
+    let down = "down $n :=> {\n  ?> $n == 0 { ^ 7 }\n  ^ down ($n - 1)\n}\n";
+    run(format!("{down}# !> down 127")).prints("7\n");
+    run(format!("{down}# !> down 128")).ends_with(1, "error: this calls itself too deeply\n");
+}
+
+#[test]
+fn calling_itself_has_limits() {
+    let other =
+        "f $x :=> {\n  ?> $x == 0 { ^ 0 }\n  ^ g ($x - 1)\n}\ng $x :=> { ^ f $x }\n# !> f 3";
+    run(other).ends_with(
+        1,
+        "error: line 5: 'f' calls itself through another definition, that does not work yet\n",
+    );
+    let big = "big $n :=> {\n  s <~ 0\n  @> i : 0..300 { s <~ s + i }\n  ?> $n == 0 { ^ s }\n  ^ big ($n - 1)\n}\n# !> big 1";
+    run(big).ends_with(
+        1,
+        "error: line 5: 'big' needs too many cells to call itself\n",
+    );
+}
+
 #[test]
 fn levels_say_who_comes_first() {
     run("# !> 10 - 3 - 2; # !> 10 - (3 - 2)").prints("5\n9\n");
@@ -448,7 +476,7 @@ fn mistakes_are_explained() {
         ("f $x :=> { $x <~ 1 }; # f 1", "'$x' can not change here"),
         (
             "f $x :=> { ^ f $x }; # f 1",
-            "'f' calls itself, that does not work yet",
+            "'f' calls itself before it gives a value",
         ),
         (
             "f $x :=> { ^ 1; ^ <bit> }; # f 1",
