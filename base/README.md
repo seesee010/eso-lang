@@ -112,8 +112,8 @@ of the design document. This is how base does it:
 | `9-c.sc`             | keeps the code of the program and writes it as C |
 
 - **`$a !& $b :=> !cc> nand`** gives a pattern a meaning that is built in. Only
-  `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`
-  and `count`.
+  `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`,
+  `count` and `when`.
 - **A definition of one line is copied** to where it is used. So `$a & $b` costs
   no call. Base keeps what it has read of the line until there is a new definition,
   as long as there is room.
@@ -127,6 +127,10 @@ of the design document. This is how base does it:
   its size. That also works with `<int>` and `<bit>`.
 - **The name of a loop ends with the loop.** The variables that the block has made
   stay.
+- **`?>` runs its block if any bit of the value is set.** A value that is known
+  while compiling decides at once, and the block is translated or not. Otherwise
+  there is one jump for each bit. A variable that the block makes stays after it,
+  and is 0 if the block did not run.
 
 What is missing for now:
 
@@ -140,7 +144,7 @@ What is missing for now:
   message says that it is too much. Every round of a `@>` counts, so a long loop can
   reach this without any doubling. A definition with a block is translated only
   once, so it does not have this problem.
-- `?>`, texts, and with them everything that needs a decision at runtime.
+- `@>` with a condition, which needs jumps back, and texts.
 
 ## C
 

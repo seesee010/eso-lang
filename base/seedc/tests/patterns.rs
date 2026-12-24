@@ -102,6 +102,20 @@ fn comparisons_are_right() {
 }
 
 #[test]
+fn when_decides() {
+    // Known values decide while translating, the others while running.
+    run("# ?> 1 { !> 1 }; # ?> 0 { !> 2 }; # ?> ~<bit> { !> 3 }").prints("1\n3\n");
+    let program = "# x <~ 3\n\
+                   # ?> x == 3 { !> 1 }\n# ?> x == 4 { !> 2 }\n# ?> x { !> 3 }\n\
+                   # y <~ 0\n# ?> y { !> 4 }\n\
+                   # ?> x > 1 { ?> x < 5 { !> 5 } }\n";
+    run(program).prints("1\n3\n5\n");
+    // `^` leaves a definition from inside of `?>`.
+    let sign = "sign $n :=> {\n  ?> $n < 0 { ^ 0 - 1 }\n  ?> $n == 0 { ^ 0 }\n  ^ 1\n}\n";
+    run(format!("{sign}# !> sign (0 - 5); # !> sign 0; # !> sign 7")).prints("-1\n0\n1\n");
+}
+
+#[test]
 fn levels_say_who_comes_first() {
     run("# !> 10 - 3 - 2; # !> 10 - (3 - 2)").prints("5\n9\n");
     // `&` before `><` before `|`, and all of them after `+`.
@@ -369,6 +383,7 @@ fn a_type_can_get_more_definitions() {
 fn mistakes_are_explained() {
     for (program, message) in [
         ("# !> x", "'x' is not defined"),
+        ("# ?> 1 !> 3", "this has to be a block"),
         (
             "# !> 1 < 2 < 3",
             "'<' does not know what to do with <bit> and <int>",
@@ -461,7 +476,7 @@ fn mistakes_are_explained() {
     }
     fails(
         "# !> 1 & <bit>",
-        "line 1: base.eso line 17: '!&' does not know what to do with <int> and <bit>",
+        "line 1: base.eso line 18: '!&' does not know what to do with <int> and <bit>",
     );
 }
 

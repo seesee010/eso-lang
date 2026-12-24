@@ -11,6 +11,7 @@ const ASSIGN = 4
 const BIT = 5
 const COUNT = 6
 const TYPE = 7                  -- not for `!cc>`, this is what `<int>` means
+const WHEN = 8
 
 cells number_of_word 32
 macro core_word name n {
@@ -25,6 +26,7 @@ text c_give "give";     core_word c_give GIVE
 text c_print "print";   core_word c_print PRINT
 text c_bit "bit";       core_word c_bit BIT
 text c_count "count";   core_word c_count COUNT
+text c_when "when";     core_word c_when WHEN
 
 text t_only_bits "a single bit can only be a <bit>"
 text t_two_types "a definition can only give one type"
@@ -62,6 +64,8 @@ proc translate_core_word {
     if is { call core_bit; leave one }
     is_value is core_number COUNT 32
     if is { call core_count; leave one }
+    is_value is core_number WHEN 32
+    if is { call core_when; leave one }
     call core_type
     leave one
   }
@@ -393,4 +397,52 @@ proc known_number {
   is_less is value_number limit 32
   if is { } else { fail t_too_many_rounds }
   exit frame 32
+}
+
+-- `?>` runs its block if any cell of the value is set. What is known already
+-- needs no code: the block is there or not. Otherwise one jump for each cell
+-- goes into the block, and if none is taken, a last one goes past it.
+proc core_when {
+  cells frame 96
+  const block = frame
+  const inside = frame.32
+  const after = frame.64
+  cells is
+  cells kind 32
+  cells cell 32
+  cells size 32
+  enter frame 96
+  get_tree block 32 tree FIRST
+  get_tree block 32 block SIBLING
+  get_tree kind 32 block KIND
+  is_value is kind IS_CODE 32
+  if is { } else { get_tree position 32 block BEGINS_AT; fail t_no_block }
+  get_tree tree 32 tree FIRST
+  call translate_value
+  if value_is_known {
+    is_zero is value_number 32
+    if is { } else {
+      get_tree block_at 32 block BEGINS_AT
+      call translate_block
+    }
+  } else {
+    take_down inside next_label
+    take_down after next_label
+    get_type size 32 value_type TYPE_SIZE
+    copy cell value_at 32
+    loop {
+      is_zero is size 32
+      leave is
+      emit 'j' cell inside nought
+      step cell 0 32 is
+      step_back size 0 32
+    }
+    emit 'j' unit after nought
+    emit 'l' inside nought nought
+    get_tree block_at 32 block BEGINS_AT
+    call translate_block
+    emit 'l' after nought nought
+  }
+  assign value_type 0 32
+  exit frame 96
 }

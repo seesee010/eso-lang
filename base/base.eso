@@ -10,6 +10,7 @@ $&x <~ $v..                    :=> !cc> assign
 !> $x..                        :=> !cc> print
 $x.$i z 100                    :=> !cc> bit
 @> $&i : $a .. $b.. $body      :=> !cc> count
+?> $c.. $body                  :=> !cc> when
 $a !& $b z 60                  :=> !cc> nand
 
 -- Logic, all of it from `!&`. For larger types it works bit by bit.
