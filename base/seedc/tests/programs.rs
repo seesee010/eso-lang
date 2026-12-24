@@ -153,6 +153,13 @@ fn a_program_decides_while_it_runs() {
 }
 
 #[test]
+fn a_program_loops_while_it_runs() {
+    let text = "s <~ 0\nn <~ 0\n@> n < 100 { n <~ n + 1; s <~ s + n }\n!> s\n\
+                x <~ 3\n@> x > 0 { !> x; x <~ x - 1 }\n";
+    program(text, "", "5050\n3\n2\n1\n");
+}
+
+#[test]
 fn without_lines_for_the_program_there_is_no_c() {
     compile("# !> 1").prints("1\n");
     compile("f $a :=> { ^ $a + 1 }\n# !> f 1").prints("2\n");

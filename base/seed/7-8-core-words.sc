@@ -12,6 +12,7 @@ const BIT = 5
 const COUNT = 6
 const TYPE = 7                  -- not for `!cc>`, this is what `<int>` means
 const WHEN = 8
+const WHILE = 9
 
 cells number_of_word 32
 macro core_word name n {
@@ -27,6 +28,7 @@ text c_print "print";   core_word c_print PRINT
 text c_bit "bit";       core_word c_bit BIT
 text c_count "count";   core_word c_count COUNT
 text c_when "when";     core_word c_when WHEN
+text c_while "while";   core_word c_while WHILE
 
 text t_only_bits "a single bit can only be a <bit>"
 text t_two_types "a definition can only give one type"
@@ -66,6 +68,8 @@ proc translate_core_word {
     if is { call core_count; leave one }
     is_value is core_number WHEN 32
     if is { call core_when; leave one }
+    is_value is core_number WHILE 32
+    if is { call core_while; leave one }
     call core_type
     leave one
   }
@@ -402,32 +406,36 @@ proc known_number {
 -- `?>` runs its block if any cell of the value is set. What is known already
 -- needs no code: the block is there or not. Otherwise one jump for each cell
 -- goes into the block, and if none is taken, a last one goes past it.
+-- `@>` with a condition does the same, and jumps back up after the block.
+cells is_loop
 proc core_when {
-  cells frame 96
+  cells frame 160
   const block = frame
   const inside = frame.32
   const after = frame.64
+  const top = frame.96
+  const looping = frame.128
   cells is
   cells kind 32
   cells cell 32
   cells size 32
-  enter frame 96
+  enter frame 160
   get_tree block 32 tree FIRST
   get_tree block 32 block SIBLING
   get_tree kind 32 block KIND
   is_value is kind IS_CODE 32
   if is { } else { get_tree position 32 block BEGINS_AT; fail t_no_block }
+  take_down inside next_label
+  take_down after next_label
+  take_down top next_label
+  copy looping is_loop 1
+  if looping { emit 'l' top nought nought }
   get_tree tree 32 tree FIRST
   call translate_value
   if value_is_known {
     is_zero is value_number 32
-    if is { } else {
-      get_tree block_at 32 block BEGINS_AT
-      call translate_block
-    }
+    if is { emit 'j' unit after nought }
   } else {
-    take_down inside next_label
-    take_down after next_label
     get_type size 32 value_type TYPE_SIZE
     copy cell value_at 32
     loop {
@@ -438,11 +446,17 @@ proc core_when {
       step_back size 0 32
     }
     emit 'j' unit after nought
-    emit 'l' inside nought nought
-    get_tree block_at 32 block BEGINS_AT
-    call translate_block
-    emit 'l' after nought nought
   }
+  emit 'l' inside nought nought
+  get_tree block_at 32 block BEGINS_AT
+  call translate_block
+  if looping { emit 'j' unit top nought }
+  emit 'l' after nought nought
   assign value_type 0 32
-  exit frame 96
+  exit frame 160
+}
+proc core_while {
+  set is_loop
+  call core_when
+  clear is_loop
 }

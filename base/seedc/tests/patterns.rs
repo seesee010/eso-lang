@@ -116,6 +116,14 @@ fn when_decides() {
 }
 
 #[test]
+fn a_loop_runs_while_its_condition_holds() {
+    run("# x <~ 3\n# @> x > 0 { !> x; x <~ x - 1 }\n# @> 0 { !> 9 }").prints("3\n2\n1\n");
+    // Counting still wins where it fits, also inside.
+    let program = "# n <~ 0\n# @> n < 2 { @> i : 0..1 { !> n + i }; n <~ n + 1 }";
+    run(program).prints("0\n1\n1\n2\n");
+}
+
+#[test]
 fn levels_say_who_comes_first() {
     run("# !> 10 - 3 - 2; # !> 10 - (3 - 2)").prints("5\n9\n");
     // `&` before `><` before `|`, and all of them after `+`.
@@ -384,6 +392,7 @@ fn mistakes_are_explained() {
     for (program, message) in [
         ("# !> x", "'x' is not defined"),
         ("# ?> 1 !> 3", "this has to be a block"),
+        ("# @> 1 !> 3", "this has to be a block"),
         (
             "# !> 1 < 2 < 3",
             "'<' does not know what to do with <bit> and <int>",
@@ -476,7 +485,7 @@ fn mistakes_are_explained() {
     }
     fails(
         "# !> 1 & <bit>",
-        "line 1: base.eso line 18: '!&' does not know what to do with <int> and <bit>",
+        "line 1: base.eso line 19: '!&' does not know what to do with <int> and <bit>",
     );
 }
 

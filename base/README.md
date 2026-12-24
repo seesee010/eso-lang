@@ -113,7 +113,7 @@ of the design document. This is how base does it:
 
 - **`$a !& $b :=> !cc> nand`** gives a pattern a meaning that is built in. Only
   `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`,
-  `count` and `when`.
+  `count`, `when` and `while`.
 - **A definition of one line is copied** to where it is used. So `$a & $b` costs
   no call. Base keeps what it has read of the line until there is a new definition,
   as long as there is room.
@@ -131,6 +131,8 @@ of the design document. This is how base does it:
   while compiling decides at once, and the block is translated or not. Otherwise
   there is one jump for each bit. A variable that the block makes stays after it,
   and is 0 if the block did not run.
+- **`@>` with a condition** works the same way, and jumps back up after its block.
+  Where `@> i : 0..9` fits, counting wins.
 
 What is missing for now:
 
@@ -144,7 +146,7 @@ What is missing for now:
   message says that it is too much. Every round of a `@>` counts, so a long loop can
   reach this without any doubling. A definition with a block is translated only
   once, so it does not have this problem.
-- `@>` with a condition, which needs jumps back, and texts.
+- Texts.
 
 ## C
 
