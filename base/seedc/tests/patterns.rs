@@ -126,6 +126,8 @@ fn a_loop_runs_while_its_condition_holds() {
 #[test]
 fn levels_say_who_comes_first() {
     run("# !> 10 - 3 - 2; # !> 10 - (3 - 2)").prints("5\n9\n");
+    // `*` before `+`, and only 32 bits count.
+    run("# !> 2 + 3 * 4; # !> 65536 * 65536").prints("14\n0\n");
     // `&` before `><` before `|`, and all of them after `+`.
     run("# !> 1 | 6 >< 3 & 2 + 1; # !> -1 + 3").prints("5\n2\n");
     run("$a <+> $b z 90 :=> ^ $a + $b + $b\n# !> 1 - 1 <+> 2 - 1").prints("-5\n");

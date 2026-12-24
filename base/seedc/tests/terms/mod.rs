@@ -16,7 +16,7 @@ pub fn term(random: &mut Random, depth: u32, text: &mut String) -> i32 {
         return number.cast_signed();
     }
     // Always with brackets. The levels have a test of their own.
-    let operator = ["-", "~", "+", "-", "&", "><", "|", "!&"][random.below(8)];
+    let operator = ["-", "~", "+", "-", "&", "><", "|", "!&", "*"][random.below(9)];
     let is_prefix = random.below(4) == 0;
     text.push('(');
     let value = if is_prefix {
@@ -38,6 +38,7 @@ pub fn term(random: &mut Random, depth: u32, text: &mut String) -> i32 {
             "&" => a & b,
             "><" => a ^ b,
             "|" => a | b,
+            "*" => a.wrapping_mul(b),
             _ => !(a & b),
         }
     };
