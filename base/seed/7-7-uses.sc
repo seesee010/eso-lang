@@ -336,6 +336,8 @@ cells is_load
 cells is_down
 cells is_counting
 cells frame_carry 32
+cells count_at 32
+cells count_bits 32
 
 proc call_block {
   cells to 32
@@ -503,14 +505,16 @@ proc emit_frame_cells {
     }
   }
 }
--- Adds or takes 1 from the bits that count frames, while it runs. Both have
--- t = x !& c, and x becomes (x !& t) !& (c !& t). Up, the carry is x & c, which
--- is t !& t. Down, it is c & ~x, which is (c !& t) !& (c !& t).
-proc emit_frame_step {
+-- Adds or takes 1 from `count_bits` cells from `count_at` on, while it runs.
+-- It needs four cells at `frame_temp`, and the carry ends up in the last one.
+-- Both ways have t = x !& c, and x becomes (x !& t) !& (c !& t). Up, the carry
+-- is x & c, which is t !& t. Down, it is c & ~x, which is (c !& t) !& (c !& t).
+proc emit_count {
   cells t 32
   cells u 32
   cells w 32
   cells x 32
+  cells left 32
   cells over
   copy t frame_temp 32
   copy u t 32
@@ -520,8 +524,11 @@ proc emit_frame_step {
   copy frame_carry w 32
   step frame_carry 0 32 over
   emit_row NUMBER_ROW frame_carry unit nought row_of_one
-  repeat b STACK_BITS_ABOVE {
-    assign x (stack_pointer + FRAME_BITS + b) 32
+  copy x count_at 32
+  copy left count_bits 32
+  loop {
+    is_zero over left 32
+    leave over
     emit_row NAND_ROW t x frame_carry row_of_one
     emit_row NAND_ROW u x t row_of_one
     emit_row NAND_ROW w frame_carry t row_of_one
@@ -531,7 +538,14 @@ proc emit_frame_step {
     } else {
       emit_row NAND_ROW frame_carry t t row_of_one
     }
+    step x 0 32 over
+    step_back left 0 32
   }
+}
+proc emit_frame_step {
+  assign count_at (stack_pointer + FRAME_BITS) 32
+  assign count_bits STACK_BITS_ABOVE 32
+  call emit_count
 }
 text t_too_deep "error: this calls itself too deeply"
 proc too_deep {
