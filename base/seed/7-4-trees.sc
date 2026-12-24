@@ -29,6 +29,7 @@ const IS_NAME = 2
 const IS_HOLE = 3
 const IS_CODE = 4               -- a block, which is not read yet
 const IS_PATTERN = 5
+const IS_TEXT = 6
 
 -- What names stand for right now. A name of a hole has cell 16 set, so `$a` and
 -- `a` are different.
@@ -341,6 +342,16 @@ proc parse_unit {
       copy new_begin token_at 32
       assign new_first 0 32
       assign new_kind IS_NUMBER 32
+      call add_tree
+      call next_token
+    }
+    leave is_number_token
+    is_value is_number_token token TEXT 3
+    if is_number_token {
+      copy new_content token_word 32
+      copy new_begin token_at 32
+      assign new_first 0 32
+      assign new_kind IS_TEXT 32
       call add_tree
       call next_token
     }

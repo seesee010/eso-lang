@@ -185,6 +185,13 @@ fn a_program_that_calls_itself_too_deeply_stops() {
 }
 
 #[test]
+fn a_program_prints_texts() {
+    let text = "!> \"Hello, world!\"\nt <~ \"eso\"\n!> t\n!> \"\"\n\
+                n <~ 2\n@> n > 0 { !> \"tick\"; n <~ n - 1 }\n";
+    program(text, "", "Hello, world!\neso\n\ntick\ntick\n");
+}
+
+#[test]
 fn without_lines_for_the_program_there_is_no_c() {
     compile("# !> 1").prints("1\n");
     compile("f $a :=> { ^ $a + 1 }\n# !> f 1").prints("2\n");

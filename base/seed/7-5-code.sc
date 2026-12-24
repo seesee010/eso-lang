@@ -183,6 +183,7 @@ macro get_type d n type field { get d n types 6 TYPE_BITS type field }
 macro put_type type field a n { put types 6 TYPE_BITS type field a n }
 cells int_type 32
 cells bit_type 32
+cells str_type 32
 
 -- Pieces of messages. They begin with `begin_problem`, which names the line of
 -- `position`, and end with `end_problem`.

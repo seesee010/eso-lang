@@ -152,6 +152,15 @@ fn calling_itself_has_limits() {
 }
 
 #[test]
+fn texts_can_be_printed() {
+    run("# !> \"hi\"; # !> \"\"; # !> \"say \\\"yes\\\"\"").prints("hi\n\nsay \"yes\"\n");
+    let greet = "greet $x :=> {\n  ?> $x > 0 { ^ \"yes\" }\n  ^ \"no\"\n}\n";
+    run(format!("{greet}# t <~ greet 1; # !> t; # !> greet 0")).prints("yes\nno\n");
+    let message = "line 1: '+' does not know what to do with <str> and <int>";
+    fails("# !> \"x\" + 1", message);
+}
+
+#[test]
 fn levels_say_who_comes_first() {
     run("# !> 10 - 3 - 2; # !> 10 - (3 - 2)").prints("5\n9\n");
     // `*` before `+`, and only 32 bits count.
@@ -565,9 +574,9 @@ fn only_what_does_not_fit_is_refused() {
         let types = (0..count).map(|n| format!("<t{n}> :=> [1] {{ }}\n"));
         types.collect::<String>()
     };
-    // Two of 62 are `<int>` and `<bit>`.
-    run(types(60)).prints("");
-    fails(&types(61), "line 61: too many types");
+    // Three of 62 are `<int>`, `<bit>` and `<str>`.
+    run(types(59)).prints("");
+    fails(&types(60), "line 60: too many types");
 }
 
 /// Whatever the program is, base has to end with a message of its own.

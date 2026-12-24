@@ -292,17 +292,20 @@ proc core_print {
   cells number 32
   copy argument first_argument 32
   call take_argument
-  assign number PRINT_INT 32
-  is_same is value_type int_type 32
-  if is { } else {
-    assign number PRINT_BIT 32
-    is_same is value_type bit_type 32
+  is_same is value_type str_type 32
+  if is { call print_text } else {
+    assign number PRINT_INT 32
+    is_same is value_type int_type 32
+    if is { } else {
+      assign number PRINT_BIT 32
+      is_same is value_type bit_type 32
+    }
+    if is { } else { call does_not_know }
+    assign row_to shown 32
+    call copy_value
+    emit 'c' number nought nought
+    assign value_type 0 32
   }
-  if is { } else { call does_not_know }
-  assign row_to shown 32
-  call copy_value
-  emit 'c' number nought nought
-  assign value_type 0 32
 }
 
 -- One bit of a value. It is the cell itself, so it can also be assigned.
@@ -459,4 +462,146 @@ proc core_while {
   set is_loop
   call core_when
   clear is_loop
+}
+
+-- A text is 64 bits: where its characters begin, and how many there are. A
+-- character has 8 cells and begins at a multiple of 8, so a pointer to its
+-- cells only needs its lowest three bits set.
+cells text_length 32
+cells char_cell 32
+cells is_writing
+cells eight 8 = 8
+cells thirty_two 8 = 32
+-- Goes through the characters of the text of `tree`. `\` protects the one
+-- after it. With `is_writing` each of them is put at `char_cell`.
+proc text_characters {
+  cells at 32
+  cells c 8
+  cells number 32
+  cells word 32
+  cells is
+  cells over
+  get_tree word 32 tree CONTENT
+  get_word at 32 word 1
+  step at 3 32 over
+  assign text_length 0 32
+  loop {
+    load_all c at 8 3
+    is_value is c '"' 8
+    leave is
+    is_value is c '\\' 8
+    if is {
+      step at 3 32 over
+      load_all c at 8 3
+    }
+    if is_writing {
+      assign number 0 32
+      copy number c 8
+      emit_row NUMBER_ROW char_cell number nought eight
+      step char_cell 3 32 over
+    }
+    step text_length 0 32 over
+    step at 3 32 over
+  }
+}
+proc translate_text {
+  cells start 32
+  cells length_at 32
+  cells over
+  cells is
+  clear is_writing
+  call text_characters
+  is_zero is next_user 3
+  if is { } else {
+    assign next_user 0 3
+    step next_user 3 32 over
+  }
+  assign wanted_cells 0 32
+  copy wanted_cells.3 text_length 29
+  call allocate
+  copy char_cell new_cells 32
+  copy start new_cells 32
+  set is_writing
+  call text_characters
+  assign wanted_cells 64 32
+  call allocate
+  copy value_at new_cells 32
+  copy length_at value_at 32
+  add_value length_at length_at 32 32 over
+  emit_row NUMBER_ROW value_at start nought thirty_two
+  emit_row NUMBER_ROW length_at text_length nought thirty_two
+  copy value_type str_type 32
+  clear value_is_known
+}
+
+-- Prints a text while the program runs: a character, the pointer 8 cells on,
+-- the count 1 down, until it is 0.
+proc print_text {
+  cells pointer 32
+  cells count 32
+  cells buffer 32
+  cells cell 32
+  cells number 32
+  cells top 32
+  cells body 32
+  cells after 32
+  cells over
+  assign wanted_cells 76 32
+  call allocate
+  copy pointer new_cells 32
+  copy count pointer 32
+  add_value count count 32 32 over
+  copy buffer count 32
+  add_value buffer buffer 32 32 over
+  copy frame_temp buffer 32
+  add_value frame_temp frame_temp 8 32 over
+  emit_row COPY_ROW pointer value_at nought thirty_two
+  copy cell value_at 32
+  add_value cell cell 32 32 over
+  emit_row COPY_ROW count cell nought thirty_two
+  take_down top next_label
+  take_down body next_label
+  take_down after next_label
+  emit 'l' top nought nought
+  copy cell count 32
+  repeat i 32 {
+    emit 'j' cell body nought
+    step cell 0 32 over
+  }
+  emit 'j' unit after nought
+  emit 'l' body nought nought
+  -- The lowest three bits of the pointer count the cells of the character.
+  repeat k 8 {
+    repeat b 3 {
+      copy cell pointer 32
+      add_value cell cell b 32 over
+      assign number (k >> b & 1) 32
+      emit_row NUMBER_ROW cell number nought row_of_one
+    }
+    copy cell buffer 32
+    add_value cell cell k 32 over
+    emit 'r' cell pointer nought
+  }
+  repeat b 3 {
+    copy cell pointer 32
+    add_value cell cell b 32 over
+    assign number 0 32
+    emit_row NUMBER_ROW cell number nought row_of_one
+  }
+  emit 'o' buffer nought nought
+  copy count_at pointer 32
+  add_value count_at count_at 3 32 over
+  assign count_bits 29 32
+  clear is_down
+  call emit_count
+  copy count_at count 32
+  assign count_bits 32 32
+  set is_down
+  call emit_count
+  emit 'j' unit top nought
+  emit 'l' after nought nought
+  assign number '\n' 32
+  emit_row NUMBER_ROW buffer number nought eight
+  emit 'o' buffer nought nought
+  assign value_type 0 32
 }
