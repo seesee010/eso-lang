@@ -2,11 +2,11 @@
 -- License, v. 2.0. If a copy of the MPL was not distributed with this
 -- file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
--- Level 7, code: the list of core instructions that a statement becomes. For now
--- it is given to the core, later it can also be written as C.
+-- Level 7, code: the list of core instructions that a statement becomes. It is
+-- given to the core, and level 9 also keeps it to write it as C.
 
 -- Cells for eso programs. Everything base needs for itself lies below them.
-const USER_SIZE = 4194304
+const USER_SIZE = 2097152
 cells user USER_SIZE
 const shown = user              -- what `!>` prints, because base can not be asked
 const SPARE = user + 64         -- a copied bit is here for a moment
@@ -161,6 +161,7 @@ proc append_definition {
   assign instruction 'e' 8
   call append_instruction
   run RUN
+  call keep_definition
   call append_code
 }
 
@@ -234,6 +235,8 @@ proc bind_value {
   put_binding binding BOUND_SINCE position 32
   copy lent one 1
   put_binding binding IS_LENT lent 32
+  copy lent now 1
+  put_binding binding MADE_NOW lent 32
 }
 macro hole_name d word {
   assign d 0 32

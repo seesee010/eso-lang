@@ -2,7 +2,8 @@
 -- License, v. 2.0. If a copy of the MPL was not distributed with this
 -- file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
--- What base does when it starts: it reads base.eso, and then the program.
+-- What base does when it starts: it reads base.eso, then the program, and then
+-- it writes the program as C.
 
 text base_file "base/base.eso"
 text t_no_base "error: can not open base/base.eso"
@@ -23,3 +24,4 @@ call run_file
 copy main_start source_end 32
 call load_file
 call run_file
+call write_c

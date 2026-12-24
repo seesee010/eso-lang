@@ -5,6 +5,7 @@
 //! Level 7 of the tower and `base.eso`: patterns, types and `#`.
 
 mod common;
+mod terms;
 mod tower;
 
 use std::env;
@@ -12,6 +13,7 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use common::Outcome;
+use terms::term;
 use tower::Random;
 
 fn run(program: impl AsRef<[u8]>) -> Outcome {
@@ -20,7 +22,7 @@ fn run(program: impl AsRef<[u8]>) -> Outcome {
         // Base opens base/base.eso, starting from the current folder.
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         env::set_current_dir(root).expect("the repository is there");
-        tower::compile("7-9-files.sc", include_str!("../../seed/base.sc"))
+        tower::compile("9-c.sc", include_str!("../../seed/base.sc"))
     });
     common::run(seed, program)
 }
@@ -39,43 +41,6 @@ fn an_empty_program_does_nothing() {
 #[test]
 fn one_and_one_is_two() {
     run("# !> 1 + 1").prints("2\n");
-}
-
-/// Writes a random term, and gives its value and its level.
-fn term(random: &mut Random, depth: u32, text: &mut String) -> i32 {
-    if depth == 0 || random.below(4) == 0 {
-        let number = random.next() >> random.below(32);
-        text.push_str(&number.to_string());
-        return number.cast_signed();
-    }
-    // Always with brackets. The levels have a test of their own.
-    let operator = ["-", "~", "+", "-", "&", "><", "|", "!&"][random.below(8)];
-    let is_prefix = random.below(4) == 0;
-    text.push('(');
-    let value = if is_prefix {
-        text.push_str(if operator == "-" { "-" } else { "~" });
-        let a = term(random, depth - 1, text);
-        if operator == "-" {
-            a.wrapping_neg()
-        } else {
-            !a
-        }
-    } else {
-        let operator = if operator == "~" { "+" } else { operator };
-        let a = term(random, depth - 1, text);
-        write!(text, " {operator} ").expect("a string takes text");
-        let b = term(random, depth - 1, text);
-        match operator {
-            "+" => a.wrapping_add(b),
-            "-" => a.wrapping_sub(b),
-            "&" => a & b,
-            "><" => a ^ b,
-            "|" => a | b,
-            _ => !(a & b),
-        }
-    };
-    text.push(')');
-    value
 }
 
 #[test]
@@ -361,10 +326,6 @@ fn a_type_can_get_more_definitions() {
 #[test]
 fn mistakes_are_explained() {
     for (program, message) in [
-        (
-            "!> 1",
-            "programs do not work yet, only lines with '#' in front",
-        ),
         ("# !> x", "'x' is not defined"),
         ("# !> 1 +", "this statement is not finished"),
         ("# !> 1 +\n2", "this statement is not finished"),

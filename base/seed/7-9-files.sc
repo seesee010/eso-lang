@@ -3,7 +3,7 @@
 -- file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 -- Level 7, files: goes through a file from the top to the bottom. Definitions are
--- remembered, and what has a `#` runs at once.
+-- remembered, what has a `#` runs at once, and the rest is kept for level 9.
 
 text t_no_end "'}' closes nothing"
 text t_no_core "the core does not know this word"
@@ -11,7 +11,6 @@ text t_only_base "only base can use '!cc>'"
 text t_no_type "a type is written like '<name>' and has a size from 1 to 64"
 text t_type_in_type "a type can not be inside of a type"
 text t_only_definitions "only definitions can be inside of a type"
-text t_no_program "programs do not work yet, only lines with '#' in front"
 text t_no_other_hole "only base can use '$&' and '$*' for now"
 text t_not_for_types "this can not mean something else for a type"
 text t_other_size "this type has another size already"
@@ -212,6 +211,7 @@ proc look_for_type {
 
 proc run_statement {
   cells after 32
+  set now
   call next_token
   assign give_way NOWHERE 2
   assign uses 0 USE_BITS
@@ -250,10 +250,7 @@ proc run_file {
         } else { call define_code }
       } else {
         is_token is w_now
-        if is { call run_statement } else {
-          copy position token_at 32
-          fail t_no_program
-        }
+        if is { call run_statement } else { call program_statement }
       }
       call look_for_end
       if at_end { } else { call no_sense }
