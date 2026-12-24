@@ -127,6 +127,15 @@ fn lines_with_a_hash_run_before_the_program_is_written() {
 }
 
 #[test]
+fn a_program_can_compare() {
+    program(
+        "!> 0 - 1 < 1\n!> 7 == 7\n!> 7 != 7\n!> 2 >= 3",
+        "",
+        "1\n1\n0\n0\n",
+    );
+}
+
+#[test]
 fn without_lines_for_the_program_there_is_no_c() {
     compile("# !> 1").prints("1\n");
     compile("f $a :=> { ^ $a + 1 }\n# !> f 1").prints("2\n");

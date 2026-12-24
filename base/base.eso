@@ -32,4 +32,20 @@ $a | $b z 58  :=> ^ ~$a !& ~$b
   }
   -$a          :=> ^ ~$a + 1
   $a - $b z 80 :=> ^ $a + (-$b)
+
+  -- Comparisons. `<` looks at the sign of `$a - $b`, which is wrong exactly
+  -- when the subtraction overflows.
+  $a == $b z 40 :=> {
+    same <~ ~<bit>
+    @> i : 0..31 { same <~ same & ~($a.i >< $b.i) }
+    ^ same
+  }
+  $a < $b z 40 :=> {
+    d <~ $a - $b
+    ^ d.31 >< (($a.31 >< $b.31) & ($a.31 >< d.31))
+  }
+  $a != $b z 40 :=> ^ ~($a == $b)
+  $a > $b z 40  :=> ^ $b < $a
+  $a <= $b z 40 :=> ^ ~($b < $a)
+  $a >= $b z 40 :=> ^ ~($a < $b)
 }
