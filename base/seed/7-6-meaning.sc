@@ -105,6 +105,11 @@ proc translate {
       call translate_name
       leave one
     }
+    is_value is kind IS_TEXT 32
+    if is {
+      call translate_text
+      leave one
+    }
     is_value is kind IS_CODE 32
     if is {
       get_tree block_at 32 frame BEGINS_AT

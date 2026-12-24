@@ -125,6 +125,9 @@ of the design document. This is how base does it:
   values, so they count wherever these are used.
 - **A type can be defined several times**, to add something to it. It has to keep
   its size. That also works with `<int>` and `<bit>`.
+- **A text is 64 bits**: where its characters begin, and how many there are. Each
+  character has 8 cells and begins at a multiple of 8. `!>` prints it with a loop
+  that runs in the program. In a text, `\` protects the character after it.
 - **A definition can call itself.** Before such a call its cells go onto a stack,
   and they come back after the result is copied. The cells of definitions that
   were first used inside of it are left out, because they are not running then.
@@ -150,7 +153,7 @@ What is missing for now:
   message says that it is too much. Every round of a `@>` counts, so a long loop can
   reach this without any doubling. A definition with a block is translated only
   once, so it does not have this problem.
-- Texts.
+- Joining texts, and turning numbers into texts.
 
 ## C
 

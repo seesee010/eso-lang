@@ -18,6 +18,7 @@ text t_too_many_types "too many types"
 
 text t_int "int"; cells w_int 32; know w_int t_int
 text t_bit "bit"; cells w_bit 32; know w_bit t_bit
+text t_str "str"; cells w_str 32; know w_str t_str
 
 -- The statement at the current token, which is a definition. Afterwards the
 -- current token is the end of it.
@@ -166,6 +167,8 @@ proc define_type {
   if is { copy int_type type 32 }
   is_same is word w_bit WORD_BITS
   if is { copy bit_type type 32 }
+  is_same is word w_str WORD_BITS
+  if is { copy str_type type 32 }
   if is_base { copy next_program_type next_type 32 }
   call add_meaning
   put_meaning meaning BODY type 32

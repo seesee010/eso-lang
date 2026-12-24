@@ -38,7 +38,7 @@ and types are all written in eso itself, and `:=>` changes any of them.
 
 Small programs work: `!> 5 + 3` becomes a C program that prints 8, `fact 12`
 works too, and `+` and `*` are definitions in `base/base.eso`. With a `#` in front, a line runs while compiling.
-There are `?>` and loops, but no texts yet. See [base/README.md](base/README.md).
+There are `?>`, loops and texts, but texts can not be joined yet. See [base/README.md](base/README.md).
 
 ## Try the core
 

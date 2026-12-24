@@ -94,6 +94,8 @@ text out_too_deep "  too_deep();\n"
 text out_pointer "m[addr("
 text out_store "  m[addr("
 text out_paren ")"
+text out_putchar "  (void)putchar(byte("
+text out_putchar_end "));\n"
 text out_pointer_end ")]"
 text out_stack "  eso_set("
 text out_stack_end ", 32, "
@@ -230,6 +232,12 @@ proc write_entry {
     say_number out_entry.40
     say out_pointer_end
     say out_number_end
+  }
+  is_value is out_letter 'o' 8
+  if is {
+    say out_putchar
+    say_number out_entry.8
+    say out_putchar_end
   }
   is_value is out_letter 'w' 8
   if is {
