@@ -111,6 +111,21 @@ fn five_and_three_is_a_program_that_prints_eight() {
 }
 
 #[test]
+fn a_program_has_variables_loops_and_definitions() {
+    let text = "x <~ 40\nx <~ x + 2\n!> x\n\
+                s <~ 0\n@> i : 1..10 { s <~ s + i }\n!> s\n\
+                f $a :=> { ^ $a + 1 }\n!> f 41\n\
+                x <~ 5\n!> x.0\n!> x.1\n";
+    program(text, "", "42\n55\n42\n1\n0\n");
+}
+
+#[test]
+fn lines_with_a_hash_run_before_the_program_is_written() {
+    let text = "f $a :=> { ^ $a + 1 }\n# !> 1 + 1\n!> f 2\n# !> f 3\n";
+    program(text, "2\n4\n", "3\n");
+}
+
+#[test]
 fn without_lines_for_the_program_there_is_no_c() {
     compile("# !> 1").prints("1\n");
     compile("f $a :=> { ^ $a + 1 }\n# !> f 1").prints("2\n");
