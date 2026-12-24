@@ -146,6 +146,16 @@ fn arithmetic_in_the_program_is_right() {
 }
 
 #[test]
+fn the_program_and_compiling_do_not_share_variables() {
+    let now = "was made while compiling, the program can not see it";
+    let later = "only exists when the program runs";
+    fails("# x <~ 1 + 1\n!> x", &format!("line 2: 'x' {now}"));
+    fails("# x <~ 3\nx <~ 4", &format!("line 2: 'x' {now}"));
+    fails("x <~ 1 + 1\n# !> x", &format!("line 2: 'x' {later}"));
+    fails("x <~ 3\n# x <~ 4", &format!("line 2: 'x' {later}"));
+}
+
+#[test]
 fn the_code_of_a_program_has_a_limit() {
     // `!> 1` needs three entries, `x <~ 1` two and `x` one. There is room for
     // 16383 of them.

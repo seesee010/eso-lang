@@ -211,6 +211,7 @@ proc look_for_type {
 
 proc run_statement {
   cells after 32
+  set now
   call next_token
   assign give_way NOWHERE 2
   assign uses 0 USE_BITS

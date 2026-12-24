@@ -40,7 +40,9 @@ const IS_KNOWN = 3              -- the value is known now and needs no cells
 const KNOWN_NUMBER = 4
 const BOUND_SINCE = 5           -- where it was made
 const IS_LENT = 6               -- it belongs to somebody else
+const MADE_NOW = 7              -- it lives while compiling, not in the program
 cells bindings (256 * 1024)
+cells now                       -- the statement has a `#` in front
 cells next_binding 32 = 1
 cells first_binding 32 = 1      -- older ones can not be seen from here
 macro get_binding d n binding field { get d n bindings 8 BINDING_BITS binding field }

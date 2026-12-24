@@ -49,6 +49,7 @@ proc keep_definition {
 
 proc program_statement {
   cells after 32
+  clear now
   assign give_way NOWHERE 2
   assign uses 0 USE_BITS
   call parse_statement

@@ -235,6 +235,8 @@ proc bind_value {
   put_binding binding BOUND_SINCE position 32
   copy lent one 1
   put_binding binding IS_LENT lent 32
+  copy lent now 1
+  put_binding binding MADE_NOW lent 32
 }
 macro hole_name d word {
   assign d 0 32

@@ -151,6 +151,27 @@ proc translate_name {
   get_binding value_number 32 binding KNOWN_NUMBER
   get_binding known 32 binding IS_KNOWN
   copy value_is_known known 1
+  if value_is_known { } else {
+    get_tree position 32 tree BEGINS_AT
+    call check_time
+  }
+}
+
+-- A variable of a line with `#` has its cells in base, the others in the
+-- program. Neither can see the cells of the other.
+text t_only_now " was made while compiling, the program can not see it"
+text t_only_later " only exists when the program runs"
+proc check_time {
+  cells made 32
+  cells is
+  get_binding made 32 binding MADE_NOW
+  is_same is made now 1
+  if is { } else {
+    call begin_problem
+    call say_name
+    if now { say t_only_later } else { say t_only_now }
+    call end_problem
+  }
 }
 
 -- Like `translate`, but there has to be a value.

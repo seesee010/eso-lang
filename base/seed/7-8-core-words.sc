@@ -178,6 +178,7 @@ proc core_assign {
     }
     if is {
       call refuse_lent
+      call check_time
       get_binding place_type 32 binding BOUND_TYPE
       get_binding place_since 32 binding BOUND_SINCE
       copy value_type type 32
@@ -197,6 +198,7 @@ proc core_assign {
     call find_binding
     if is_unbound { call not_defined }
     call refuse_lent
+    call check_time
     copy tree target 32
     call translate_value
     copy place_type value_type 32
