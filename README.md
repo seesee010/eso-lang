@@ -33,12 +33,12 @@ and types are all written in eso itself, and `:=>` changes any of them.
 | Layer  | What it is                                         | State   |
 |--------|----------------------------------------------------|---------|
 | `std`  | text, lists, files, network                        | planned |
-| `base` | reading, patterns, types, arithmetic, optimizer    | started |
+| `base` | reading, patterns, types, arithmetic, C            | started |
 | `core` | NAND, jumps, pointers, I/O and locks, in 16 instructions | works |
 
-You can not write eso programs yet, but lines that run while compiling work:
-`# !> 1 + 1` prints 2, and `+` is a definition in `base/base.eso`. See
-[base/README.md](base/README.md).
+Small programs work: `!> 5 + 3` becomes a C program that prints 8, and `+` is a
+definition in `base/base.eso`. With a `#` in front, a line runs while compiling.
+There is no `?>` and no text yet. See [base/README.md](base/README.md).
 
 ## Try the core
 

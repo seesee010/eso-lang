@@ -17,11 +17,12 @@ messages. Level 1 can already fail, but a message names its line, and only level
 | 6     | `42` becomes a number and a number becomes `42`      | `seed/6-numbers.sc`    | works   |
 | 7     | patterns, `:=>`, types and `#`                       | `seed/7-*.sc`          | works   |
 | 8     | the usual symbols: `<~` `+` `-` `&` `!>` ...         | `base.eso`             | begun   |
-| 9     | writing C                                            | `base.eso`             | planned |
+| 9     | writing C                                            | `seed/9-c.sc`          | begun   |
 
 The design document moves on to `base.eso` with level 5. Here the seed goes up to
 level 7. So `base.eso` is ordinary eso from its first line on, and everything in it
-is a pattern.
+is a pattern. Level 9 is in the seed too, because writing C needs decisions and
+texts at runtime, and eso can not do those yet.
 
 The lowest levels can not be written in eso, because nothing can read eso yet.
 They use a plain notation instead, which [seedc](seedc/README.md) turns into seed
@@ -35,13 +36,18 @@ nobody needs it anymore.
 
 ```sh
 cargo run --manifest-path base/seedc/Cargo.toml -- \
-  base/seed/[0-7]*.sc base/seed/base.sc > /tmp/base.seed
+  base/seed/[0-79]*.sc base/seed/base.sc > /tmp/base.seed
 echo '# !> 1 + 1' > /tmp/sum.eso
 cargo run --release --manifest-path core/Cargo.toml -- /tmp/base.seed /tmp/sum.eso
 ```
 
-Only lines with a `#` in front run so far, while compiling. Programs follow with
-level 9.
+That prints 2 while compiling. Without the `#` the line becomes a program:
+
+```sh
+echo '!> 5 + 3' > /tmp/sum.eso
+cargo run --release --manifest-path core/Cargo.toml -- /tmp/base.seed /tmp/sum.eso > /tmp/sum.c
+cc -std=c99 -I core/c -o /tmp/sum /tmp/sum.c && /tmp/sum
+```
 
 Two smaller programs show what the tower can do. `list-words.sc` prints every word
 of a file once, and the number of the line is the number of the word.
@@ -58,7 +64,8 @@ echo 'x <~ 42 + 007' > /tmp/numbers.eso
 cargo run --release -- /tmp/numbers.seed /tmp/numbers.eso
 ```
 
-The tests are in `seedc/tests/words.rs`, `numbers.rs` and `patterns.rs`.
+The tests are in `seedc/tests/words.rs`, `numbers.rs`, `patterns.rs` and
+`programs.rs`.
 
 ## Words
 
@@ -102,6 +109,7 @@ of the design document. This is how base does it:
 | `7-7-uses.sc`        | uses definitions that are written in eso |
 | `7-8-core-words.sc`  | what `!cc>` can name |
 | `7-9-files.sc`       | goes through a file, statement by statement |
+| `9-c.sc`             | keeps the code of the program and writes it as C |
 
 - **`$a !& $b :=> !cc> nand`** gives a pattern a meaning that is built in. Only
   `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`
@@ -134,6 +142,29 @@ What is missing for now:
   once, so it does not have this problem.
 - `?>`, texts, and with them everything that needs a decision at runtime.
 
+## C
+
+The lines without `#` are not run. Base keeps their code, and the code of every
+definition with a block, and writes all of it as C when the program has ended.
+
+- What the lines with `#` print comes first. The C begins with the line
+  `#include "eso_rt.h"`, everything before it was printed while compiling.
+- A file without such lines gives no C at all.
+- Each definition with a block becomes a function `f` and its number, the lines
+  of the program become `main`. Every cell is written on its own, as in chapter
+  10 of the design document: `m[12] = !(m[4] & m[5]);`. Nothing is optimized yet.
+- `!>` uses two small functions with `printf`, `show_int` and `show_bit`. Base
+  prints numbers with its own code, but that code is part of the seed and can
+  not become C.
+- A variable of a line with `#` has its cells in base, while the program runs
+  later and somewhere else. So neither can see the variables of the other, unless
+  their value is known while compiling.
+- The C passes `-std=c99 -Wall -Wextra -Wconversion -Wpedantic -Werror` with gcc
+  and clang.
+- There is room for 16383 entries of code, for the whole program and all of its
+  definitions. A row of cells that belong together is one entry. Variables of the
+  program have 2097152 cells, which is 65536 numbers.
+
 ## Messages
 
 | Message | When |
@@ -147,6 +178,9 @@ What is missing for now:
 | `error: line 3: this type has another size already` | a type is defined again with another size |
 | `error: line 3: the lines with '#' need too much code` | all of them together, the core has room for 1048576 instructions |
 | `error: line 3: 'x' is not defined` | nobody has made this name |
+| `error: line 3: 'x' was made while compiling, the program can not see it` | the program uses a variable of a line with `#` |
+| `error: line 3: 'x' only exists when the program runs` | a line with `#` uses a variable of the program |
+| `error: line 3: this program needs too much code` | all lines without `#` and their definitions together |
 | `error: line 3: '+' makes no sense here` | no pattern goes on like that |
 | `error: line 3: '+' does not know what to do with <int> and <bit>` | no meaning fits these types |
 | `error: line 3: base.eso line 17: ...` | line 3 used something from `base.eso`, and that went wrong |
