@@ -35,6 +35,17 @@ $a | $b z 58  :=> ^ ~$a !& ~$b
   -$a          :=> ^ ~$a + 1
   $a - $b z 80 :=> ^ $a + (-$b)
 
+  -- Shift and add. Only the lowest 32 bits count, so the sign needs nothing.
+  $a * $b z 90 :=> {
+    product <~ <int>
+    x <~ $a
+    @> i : 0..31 {
+      ?> $b.i { product <~ product + x }
+      x <~ x + x
+    }
+    ^ product
+  }
+
   -- Comparisons. `<` looks at the sign of `$a - $b`, which is wrong exactly
   -- when the subtraction overflows.
   $a == $b z 40 :=> {
