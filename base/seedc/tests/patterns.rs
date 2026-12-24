@@ -60,6 +60,48 @@ fn arithmetic_is_right() {
 }
 
 #[test]
+fn comparisons_are_right() {
+    let mut random = Random(0x0e50_000a);
+    let edges = [0, 1, -1, i32::MIN, i32::MAX];
+    let mut program = String::new();
+    let mut expected = String::new();
+    for round in 0..40 {
+        let pick = |random: &mut Random| match random.below(3) {
+            0 => edges[random.below(edges.len())],
+            _ => (random.next() >> random.below(32)).cast_signed(),
+        };
+        let a = pick(&mut random);
+        let b = if round % 4 == 0 { a } else { pick(&mut random) };
+        // Written as a difference, because a number has no sign.
+        let number = |n: i32| {
+            format!(
+                "(0 - {} - {})",
+                n.unsigned_abs() / 2,
+                n.unsigned_abs() - n.unsigned_abs() / 2
+            )
+        };
+        let (a_text, b_text) = (
+            if a < 0 { number(a) } else { a.to_string() },
+            if b < 0 { number(b) } else { b.to_string() },
+        );
+        for (operator, value) in [
+            ("==", a == b),
+            ("!=", a != b),
+            ("<", a < b),
+            (">", a > b),
+            ("<=", a <= b),
+            (">=", a >= b),
+        ] {
+            writeln!(program, "# !> {a_text} {operator} {b_text}").unwrap();
+            writeln!(expected, "{}", u8::from(value)).unwrap();
+        }
+    }
+    run(&program).prints(&expected);
+    // They come after `+` and `&`.
+    run("# !> 1 + 2 == 3; # !> 1 == 1 & 0").prints("1\n0\n");
+}
+
+#[test]
 fn levels_say_who_comes_first() {
     run("# !> 10 - 3 - 2; # !> 10 - (3 - 2)").prints("5\n9\n");
     // `&` before `><` before `|`, and all of them after `+`.
@@ -327,6 +369,10 @@ fn a_type_can_get_more_definitions() {
 fn mistakes_are_explained() {
     for (program, message) in [
         ("# !> x", "'x' is not defined"),
+        (
+            "# !> 1 < 2 < 3",
+            "'<' does not know what to do with <bit> and <int>",
+        ),
         ("# !> 1 +", "this statement is not finished"),
         ("# !> 1 +\n2", "this statement is not finished"),
         ("# @> i : 0..3\n{ }", "this statement is not finished"),
