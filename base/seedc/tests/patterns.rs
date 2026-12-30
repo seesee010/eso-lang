@@ -184,6 +184,8 @@ fn a_changed_definition_keeps_its_level() {
 fn a_level_can_be_changed() {
     run("$a & $b z 90 :=> ^ ~($a !& $b)\n# !> 6 & 2 + 1").prints("3\n");
     run("$a <+> $b :=> ^ 1\n$a <+> $b z 90 :=> ^ $a - $b\n# !> 9 - 3 <+> 1").prints("7\n");
+    // Also a lower one than in base.eso, where `&` comes before `==`.
+    run("$a & $b z 10 :=> ^ 100\n# !> 1 == 3 & 1").prints("100\n");
 }
 
 #[test]

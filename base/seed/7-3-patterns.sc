@@ -14,7 +14,7 @@ const LENGTH = 1                -- of all fixed text
 const HOLES = 2                 -- how many
 const LEVEL = 3                 -- `z`, 0 for a command
 const MEANINGS = 4              -- the newest one
-const IS_INFIX = 5              -- begins with a hole
+const CHILD = 5                 -- the same one in the program, if that changed it
 const IS_IN_BASE = 6            -- base.eso has defined it
 const PARENT = 7                -- the same one in base.eso, if the program changed it
 cells patterns (512 * 1024)
@@ -291,6 +291,7 @@ proc find_pattern {
 proc add_pattern {
   cells parent 32
   cells at 32
+  cells is
   copy parent pattern 32
   take_entry pattern next_pattern PATTERN_BITS too_many_patterns
   field_at at patterns 9 PATTERN_BITS pattern 8
@@ -298,9 +299,10 @@ proc add_pattern {
   put_pattern pattern LENGTH new_length 32
   put_pattern pattern HOLES hole_count 32
   put_pattern pattern LEVEL new_level 32
-  put_pattern pattern IS_INFIX is_infix 1
   put_pattern pattern IS_IN_BASE is_base 1
   put_pattern pattern PARENT parent 32
+  is_zero is parent 32
+  if is { } else { put_pattern parent CHILD pattern 32 }
 }
 
 -- Takes `pattern` out of its list, or puts it in. The list of a word is sorted:
