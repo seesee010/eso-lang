@@ -239,6 +239,28 @@ proc run_statement {
   return_to after
 }
 
+-- Any line outside of blocks, which begins at `statement_at`.
+proc run_line {
+  cells is
+  -- Definitions work the same with a `#`.
+  is_token is w_now
+  if is { call next_token }
+  call look_for_definition
+  if is_definition { } else { return_to statement_at }
+  if is_definition {
+    call look_for_type
+    if is_type {
+      call read_left_side
+      call find_pattern
+      call next_token
+      call define_type
+    } else { call define_code }
+  } else {
+    is_token is w_now
+    if is { call run_statement } else { call program_statement }
+  }
+}
+
 proc run_file {
   cells is
   call next_token
@@ -249,23 +271,7 @@ proc run_file {
       copy statement_at token_at 32
       is_token is w_end
       if is { copy position token_at 32; fail t_no_end }
-      -- Definitions work the same with a `#`.
-      is_token is w_now
-      if is { call next_token }
-      call look_for_definition
-      if is_definition { } else { return_to statement_at }
-      if is_definition {
-        call look_for_type
-        if is_type {
-          call read_left_side
-          call find_pattern
-          call next_token
-          call define_type
-        } else { call define_code }
-      } else {
-        is_token is w_now
-        if is { call run_statement } else { call program_statement }
-      }
+      call run_line
       call look_for_end
       if at_end { } else { call no_sense }
     }

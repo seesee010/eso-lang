@@ -380,3 +380,54 @@ proc add_meaning {
   step world 0 32 over
   if is_base { step base_world 0 32 over }
 }
+
+-- Patterns with some text in common.
+
+cells fixed 256                 -- only the fixed text of `parts_now`
+cells parts_now 256
+cells fixed_count 4
+cells nothing_fixed 256
+proc take_fixed {
+  cells at 32
+  cells is
+  copy fixed nothing_fixed 256
+  assign fixed_count 0 4
+  repeat i 15 {
+    is_value is parts_now.(16 * i + 13) FIXED 3
+    if is {
+      part_at at fixed fixed_count
+      store_all at parts_now.(16 * i) 16 4
+      step fixed_count 0 4 is
+    }
+  }
+}
+
+-- Goes to the next pattern whose first fixed word is `first_word`: those that begin
+-- with it, and then those with a hole in front of it.
+cells first_word 32
+cells other_pattern 32
+cells other_is_infix
+macro first_with_word {
+  get_word other_pattern 32 first_word STARTS
+  clear other_is_infix
+  call skip_empty_list
+}
+proc next_with_word {
+  get_pattern other_pattern 32 other_pattern NEXT
+  call skip_empty_list
+}
+proc skip_empty_list {
+  cells is
+  is_zero is other_pattern 32
+  if other_is_infix { clear is }
+  if is {
+    set other_is_infix
+    get_word other_pattern 32 first_word CONTINUES
+  }
+}
+macro take_fixed_of pattern {
+  cells at 32
+  field_at at patterns 9 PATTERN_BITS pattern 8
+  load_all parts_now at 256 8
+  call take_fixed
+}
