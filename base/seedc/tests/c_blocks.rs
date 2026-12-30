@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Level 9 of the tower: definitions in C, `!c>`.
+//! Level 9 of the tower: definitions in C, `!c>`, and headers, `!c<`.
 
 mod c;
 mod common;
@@ -65,6 +65,16 @@ fn c_that_gives_nothing_ends_the_program() {
     let text = "\nroot $n :=> !c> {\n  if ($n < 0) $none;\n  $$ = 0;\n  \
                 while ($$ * $$ < $n) $$ += 1;\n}\n!> root 49\n!> root (0 - 1)\n!> 5\n";
     stops(text, 1, "7\n", "error: line 2: this gives nothing\n");
+}
+
+#[test]
+fn headers_come_before_everything() {
+    let text = "!> biggest\n!c< \"limits.h\"\nbiggest :=> !c> { $$ = INT_MAX; }\n!> biggest";
+    fails(text, "line 1: 'biggest' is not defined");
+    let text =
+        "biggest :=> !c> { $$ = INT_MAX; }\n!> biggest\n!c< \"limits.h\"; !c< \"stdio.h\"\n!> 1";
+    program(text, "", "2147483647\n1\n");
+    compile("!c< \"limits.h\"\n# !> 1").prints("1\n");
 }
 
 /// The characters of all texts that C gives have room for 524288.

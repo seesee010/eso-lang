@@ -297,7 +297,8 @@ proc run_file {
       copy statement_at token_at 32
       is_token is w_end
       if is { copy position token_at 32; fail t_no_end }
-      call run_line
+      call look_for_header
+      if is_c { call include_header } else { call run_line }
       call look_for_end
       if at_end { } else { call no_sense }
     }

@@ -60,8 +60,8 @@ fact $n :=> {
   call themselves, up to 127 calls deep.
 - Texts that `!>` prints. Texts can not be joined yet.
 - Your own types, like `<int> :=> [32] { ... }`.
-- C for what eso can not do: `dice :=> !c> { $$ = rand() % 6 + 1; }`.
-  Only new patterns can be C.
+- C for what eso can not do: `dice :=> !c> { $$ = rand() % 6 + 1; }`, and headers
+  with `!c< "unistd.h"`. Only new patterns can be C.
 - `=!= +` makes `+` final. Nobody can change it anymore.
 
 Milestones M0 to M5 of the design document are done, and the first part of M7,

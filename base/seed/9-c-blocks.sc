@@ -6,6 +6,8 @@
 -- looks for the holes, `$$` and `$none`, and for the end of the block, which is
 -- the reason why it has to know quotes and comments. The rest is copied.
 
+text t_c_header "a header is written like '!c< \"stdio.h\"'"
+text t_no_header "\"\"";    cells w_no_header 32; know w_no_header t_no_header
 text t_c_block "C stands in a block, like '!c> { }'"
 text t_no_comment_end "this comment does not end"
 text t_c_none "in C, '$none' is not a hole"
@@ -54,6 +56,15 @@ proc look_for_c {
   look_for_c_at position '>'
   if is_c { repeat i 3 { call advance } }
 }
+-- At the first token of a line. Goes behind the `!c<`, if there is one.
+proc look_for_header {
+  look_for_c_at token_at '<'
+  if is_c {
+    go_to token_at
+    repeat i 3 { call advance }
+  }
+}
+
 -- C is only for what is new. A pattern with `..` in a hole is the same as one
 -- without, because it can take the place of the other.
 proc refuse_known {

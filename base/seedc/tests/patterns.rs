@@ -607,6 +607,11 @@ fn mistakes_with_c_are_explained() {
             "f $&a :=> !c> { }",
             "only base can use '$&' and '$*' for now",
         ),
+        ("!c< stdio.h", "a header is written like '!c< \"stdio.h\"'"),
+        ("!c< \"\"", "a header is written like '!c< \"stdio.h\"'"),
+        ("!c<", "a header is written like '!c< \"stdio.h\"'"),
+        ("!c< \"stdio.h\" 1", "'1' makes no sense here"),
+        ("# !c< \"stdio.h\"", "'!' makes no sense here"),
         ("!> !c> { }", "'!' makes no sense here"),
         (
             "<t> :=> [4] { f $x :=> !c> { } }",

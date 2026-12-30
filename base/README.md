@@ -214,9 +214,18 @@ definition with a block, and writes all of it as C when the program has ended.
 ## C in eso
 
 ```
+!c< "unistd.h"
+
 $a / $b z 90 :=> !c> {
   if ($b == 0) $none;
   $$ = (int32_t)((int64_t)$a / $b);
+}
+
+io.put $f $text :=> !c> {
+  if ($f == 1) (void)fflush(stdout);  // `!>` has a buffer
+  ssize_t put = write($f, $text.p, $text.n);
+  if (put < 0) $none;
+  $$ = (int32_t)put;
 }
 ```
 
@@ -234,9 +243,13 @@ $a / $b z 90 :=> !c> {
   is not about them.
   The other way is fine: eso can replace C, and it can use other definitions that
   are C.
-- **`!c>` behind `:=>` is always C.** Everywhere else it is three words.
+- **`!c>` behind `:=>` and `!c<` at the beginning of a line are always C.** Everywhere
+  else they are three words. So a pattern can not begin with `!c<`.
 - **`!c>` and `!cc>` are not the same.** `!c>` puts C into the program, and everyone
   may do that. `!cc>` speaks to the compiler, and only `base.eso` can use it.
+- **`!c< "name.h"` includes a header**, before all other C but behind `eso_rt.h`. It
+  begins a line outside of blocks. What POSIX adds to the headers of C needs
+  `-D_POSIX_C_SOURCE=200809L` for the C compiler.
 
 | Type    | In C |
 |---------|------|
@@ -298,6 +311,7 @@ What is missing for now:
 | `error: line 3: C only knows <int>, <bit> and <str> for now` | a definition in C with a hole, inside of another type |
 | `error: line 3: this comment does not end` | a `/*` in C without a `*/` |
 | `error: line 3: in C, '$none' is not a hole` | a definition in C has a hole with this name |
+| `error: line 3: a header is written like '!c< "stdio.h"'` | something else follows `!c<` |
 | `error: line 3: C can not run while compiling yet` | a line with `#` needs a definition that is C |
 | `error: line 3: this gives nothing` | from the program, on stderr: the C that begins in line 3 has used `$none`, but gives a value otherwise |
 | `error: no room for more texts (16777216)` | from the program, on stderr: C has given too many characters. The number is the cell where the next text would begin |

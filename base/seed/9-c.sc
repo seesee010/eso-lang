@@ -15,6 +15,7 @@ text too_much_program "this program needs too much code"
 const DEFINITION_ROW = 'D'      -- the code of the definition in the first operand
 const PROGRAM_ROW = 'P'         -- the code of a statement of the program
 const C_ROW = 'X'               -- a definition in C
+const HEADER_ROW = 'H'          -- a header for C, no code belongs to it
 cells has_program
 
 cells keep_entry 128
@@ -55,6 +56,23 @@ proc keep_c {
   call keep_code
 }
 
+-- `!c< "fcntl.h"`, where `!c<` is the current token. The text already has the
+-- quotes that C wants.
+proc include_header {
+  cells is
+  cells is_empty
+  call next_token
+  is_value is token TEXT 3
+  is_token is_empty w_no_header
+  not is_empty is_empty
+  and is is is_empty
+  if is { } else { fail_here t_c_header }
+  assign keep_entry HEADER_ROW 8
+  copy keep_entry.8 token_word 32
+  call keep_one
+  call next_token
+}
+
 proc program_statement {
   cells after 32
   clear now
@@ -73,7 +91,9 @@ proc program_statement {
 }
 
 -- Writing. Numbers are printed with `print_number`, which empties `print_me`.
-text out_head "#include \"eso_rt.h\"\n\nvoid show_int(uint32_t at) {\n  (void)printf(\"%ld\\n\", (long)eso_get_int(at));\n}\n\nvoid show_bit(uint32_t at) {\n  (void)printf(\"%u\\n\", eso_get_bit(at));\n}\n\nvoid too_deep(void) {\n  (void)fflush(stdout);\n  (void)fputs(\"error: this calls itself too deeply\\n\", stderr);\n  exit(1);\n}\n\n"
+text out_first "#include \"eso_rt.h\"\n"
+text out_include "#include "
+text out_head "\nvoid show_int(uint32_t at) {\n  (void)printf(\"%ld\\n\", (long)eso_get_int(at));\n}\n\nvoid show_bit(uint32_t at) {\n  (void)printf(\"%u\\n\", eso_get_bit(at));\n}\n\nvoid too_deep(void) {\n  (void)fflush(stdout);\n  (void)fputs(\"error: this calls itself too deeply\\n\", stderr);\n  exit(1);\n}\n\n"
 text out_function "void f"
 text out_open "(void) {\n"
 text out_close "}\n\n"
@@ -478,6 +498,15 @@ proc write_kept {
           is_value is out_wanted BODY_OF_C 8
           if is { call write_c_body }
         }
+        is_value is out_entry HEADER_ROW 8
+        if is {
+          is_value is out_wanted HEADER_ROW 8
+          if is {
+            say out_include
+            say_word out_entry.8
+            output newline
+          }
+        }
         if is_in { call write_entry }
       }
     }
@@ -487,6 +516,9 @@ proc write_kept {
 
 proc write_c {
   if has_program {
+    say out_first
+    assign out_wanted HEADER_ROW 8
+    call write_kept
     say out_head
     call find_used_labels
     if has_c {
