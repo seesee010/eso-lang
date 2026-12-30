@@ -12,7 +12,7 @@ macro_rules! tower {
         [$(Source { name: $name, text: include_str!(concat!("../../../seed/", $name)) }),*]
     };
 }
-const TOWER: [Source; 17] = tower! {
+const TOWER: [Source; 18] = tower! {
     "0-bits.sc"
     "1-characters.sc"
     "2-reading.sc"
@@ -29,6 +29,7 @@ const TOWER: [Source; 17] = tower! {
     "7-7-uses.sc"
     "7-8-core-words.sc"
     "7-9-files.sc"
+    "7-9-locks.sc"
     "9-c.sc"
 };
 

@@ -16,6 +16,8 @@ text t_not_for_types "this can not mean something else for a type"
 text t_other_size "this type has another size already"
 text t_too_many_types "too many types"
 
+cells lock_symbol 32            -- `=!=`, as soon as base.eso has defined it
+
 text t_int "int"; cells w_int 32; know w_int t_int
 text t_bit "bit"; cells w_bit 32; know w_bit t_bit
 text t_str "str"; cells w_str 32; know w_str t_str
@@ -107,6 +109,8 @@ proc define_core_word {
   is_zero is flag 32
   if is { fail t_no_core }
   put_meaning meaning CORE_WORD flag 32
+  is_value is flag LOCK 32
+  if is { copy lock_symbol new_parts WORD_BITS }
   call next_token
 }
 proc refuse_other_holes {
@@ -239,6 +243,16 @@ proc run_statement {
   return_to after
 }
 
+-- Whether the current token is `=!=`. What follows is the text of patterns and no
+-- expression, so base has to know the line before it reads the rest.
+proc look_for_lock {
+  cells number 32
+  get_word number 32 token_word STARTS
+  get_pattern number 32 number MEANINGS
+  get_meaning number 32 number CORE_WORD
+  is_value is_lock number LOCK 32
+}
+
 -- Any line outside of blocks, which begins at `statement_at`.
 proc run_line {
   cells is
@@ -257,7 +271,13 @@ proc run_line {
     } else { call define_code }
   } else {
     is_token is w_now
-    if is { call run_statement } else { call program_statement }
+    if is { call next_token }
+    call look_for_lock
+    if is_lock { call lock_line } else {
+      return_to statement_at
+      is_token is w_now
+      if is { call run_statement } else { call program_statement }
+    }
   }
 }
 

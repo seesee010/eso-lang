@@ -109,11 +109,12 @@ of the design document. This is how base does it:
 | `7-7-uses.sc`        | uses definitions that are written in eso |
 | `7-8-core-words.sc`  | what `!cc>` can name |
 | `7-9-files.sc`       | goes through a file, statement by statement |
+| `7-9-locks.sc`       | makes patterns final |
 | `9-c.sc`             | keeps the code of the program and writes it as C |
 
 - **`$a !& $b :=> !cc> nand`** gives a pattern a meaning that is built in. Only
   `base.eso` can do that. The words are `nand`, `print`, `give`, `assign`, `bit`,
-  `count`, `when` and `while`.
+  `count`, `when`, `while` and `lock`.
 - **A definition of one line is copied** to where it is used. So `$a & $b` costs
   no call. Base keeps what it has read of the line until there is a new definition,
   as long as there is room.
@@ -154,6 +155,35 @@ What is missing for now:
   reach this without any doubling. A definition with a block is translated only
   once, so it does not have this problem.
 - Joining texts, and turning numbers into texts.
+
+## Locks
+
+```
+f $x :=> ^ $x + 1
+=!= f
+=!= { + - @> }
+```
+
+- **`=!=` makes patterns final.** After that every definition is refused that would
+  have the same text, and there is no way back. That is true for definitions in a
+  type as well, so a type that needs its own `+` has to come before `=!= +`.
+- **On the right stands the name of a pattern**, which is its text up to the next
+  hole: `-` for `$a - $b` and for `-$a`, `if` for `if $a else $b`, `<int>` for the
+  type. All patterns with this name are locked. Without `{ }` the name goes on to
+  the end of the line, in `{ }` it ends at a blank.
+- **A pattern with more text is another one.** `$a + 7` can still be defined after
+  `=!= +`, and wins where it fits.
+- **What a locked pattern uses stays as it is.** Its code sees only what was there
+  before the lock, with the meanings and levels from then. All other code goes on
+  with the new ones. That also counts for types: what one brings after the lock is
+  unknown there. A second lock changes nothing. A block of the program that several
+  locks use is translated once for each of them, and one `=!= { ... }` for all of them
+  avoids that.
+- **`=!=` is an ordinary definition**, `=!= $*x.. :=> !cc> lock`. `base.eso` has locked
+  it with itself. No other pattern can use it, and no other symbol can begin with it,
+  or a program could get in front of it.
+- **Not everything is a definition.** A variable still wins against a pattern with
+  the same name where it lives.
 
 ## C
 
@@ -201,6 +231,8 @@ definition with a block, and writes all of it as C when the program has ended.
 | `error: line 3: '+' makes no sense here` | no pattern goes on like that |
 | `error: line 3: '+' does not know what to do with <int> and <bit>` | no meaning fits these types |
 | `error: line 3: base.eso line 17: ...` | line 3 used something from `base.eso`, and that went wrong |
+| `error: line 3: '+' can not change` | a pattern with this text is locked |
+| `error: line 3: a lock can not be inside of something else` | `=!=` is a line of its own, outside of blocks and definitions |
 
 They go to stdout, because the core has no way to write to stderr. The exit code
 is 1. They can not name the file yet: the core opens the main program and does not

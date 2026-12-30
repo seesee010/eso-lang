@@ -6,6 +6,7 @@
 
 text t_not_defined " is not defined"
 text t_no_sense " makes no sense here"
+text t_lock_inside "a lock can not be inside of something else"
 text t_line_end "this statement is not finished"
 text t_no_value "this gives no value"
 text t_does_not_know " does not know what to do with "
@@ -45,9 +46,13 @@ cells core_number 32            -- the core word that is used next
 cells is_give                   -- whether the last pattern was a `^`
 cells give_number 32 = 3        -- GIVE, the last one that only takes values
 
--- Reads a whole statement into `tree`.
+-- Reads a whole statement into `tree`. What follows a lock can not be read, so that
+-- has to be found before.
+cells is_lock                   -- see `look_for_lock`
 proc parse_statement {
   cells is
+  call look_for_lock
+  if is_lock { fail_here t_lock_inside }
   is_less is_base token_at main_start 32
   step statement_number 0 32 is
   assign next_set 1 32

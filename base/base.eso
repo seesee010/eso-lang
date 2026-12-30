@@ -13,6 +13,10 @@ $x.$i z 100                    :=> !cc> bit
 ?> $c.. $body                  :=> !cc> when
 $a !& $b z 60                  :=> !cc> nand
 @> $c.. $body                  :=> !cc> while
+=!= $*x..                      :=> !cc> lock
+
+-- Otherwise a program could give it another meaning, and nothing would be final.
+=!= =!=
 
 -- Logic, all of it from `!&`. For larger types it works bit by bit.
 ~$a           :=> ^ $a !& $a

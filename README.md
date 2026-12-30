@@ -60,10 +60,12 @@ fact $n :=> {
   call themselves, up to 127 calls deep.
 - Texts that `!>` prints. Texts can not be joined yet.
 - Your own types, like `<int> :=> [32] { ... }`.
+- `=!= +` makes `+` final. Nobody can change it anymore.
 
-Milestones M0 to M5 of the design document are done. Next is M6: definitions for
-everybody with `:=>>`, `'` for the older meaning, and changing the source with
-`<<$`. What is missing in detail is in [base/README.md](base/README.md).
+Milestones M0 to M5 of the design document are done, and the locks of M7. Next is
+M6: definitions for everybody with `:=>>`, `'` for the older meaning, and changing
+the source with `<<$`. What is missing in detail is in
+[base/README.md](base/README.md).
 
 ## Try it
 

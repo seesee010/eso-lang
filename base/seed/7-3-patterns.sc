@@ -250,6 +250,7 @@ cells pattern 32
 cells list_word 32
 proc find_pattern {
   cells is
+  call refuse_locked
   -- Longer text comes first, then fewer holes. There are at most 15 of them.
   copy new_rank.4 new_length 28
   repeat i 4 { not new_rank.i hole_count.i }
