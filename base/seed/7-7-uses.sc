@@ -240,6 +240,20 @@ proc find_instance {
 
 macro restore a frame n { assign a 0 32; copy a frame n }
 
+-- Takes the next free instance for `meaning`. Its parameters have to follow.
+proc add_instance {
+  cells older 32
+  cells at 32
+  take_entry instance next_instance INSTANCE_BITS too_many_instances
+  get_meaning older 32 meaning INSTANCES
+  put_instance NEXT older 32
+  put_meaning meaning INSTANCES instance 32
+  put_instance MADE_IN world_now 32
+  field_at at instances 9 INSTANCE_BITS instance SIGNATURE
+  store_all at signature 128 7
+  put_instance PARAMETERS next_user 32
+}
+
 proc make_instance {
   cells frame 256
   const old_first = frame
@@ -255,9 +269,6 @@ proc make_instance {
   const old_uses = frame.226
   const old_current = frame.241
   cells is
-  cells older 32
-  cells at 32
-  cells number 32
   enter frame 256
   copy old_first first_binding 16
   copy old_next next_binding 16
@@ -269,18 +280,11 @@ proc make_instance {
   copy old_way give_way 2
   get_meaning body 32 meaning BODY
 
-  take_entry instance next_instance INSTANCE_BITS too_many_instances
+  call add_instance
   copy instance_now instance 32
   copy old_current current_instance INSTANCE_BITS
   copy current_instance instance 32
-  get_meaning older 32 meaning INSTANCES
-  put_instance NEXT older 32
-  put_meaning meaning INSTANCES instance 32
-  put_instance MADE_IN world_now 32
-  field_at at instances 9 INSTANCE_BITS instance SIGNATURE
-  store_all at signature 128 7
 
-  put_instance PARAMETERS next_user 32
   copy argument first_argument 32
   loop {
     is_same is argument next_argument 32
