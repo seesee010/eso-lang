@@ -581,6 +581,42 @@ fn a_locked_pattern_can_not_change() {
 }
 
 #[test]
+fn a_lock_needs_patterns() {
+    for (text, message) in [
+        ("=!= foo", "'foo' is not defined"),
+        ("=!= { + foo }", "'foo' is not defined"),
+        ("=!= { +", "this block does not end"),
+        ("=!=", "this statement is not finished"),
+        ("=!= + -", "'+-' is not defined"),
+        ("a b $x :=> ^ 1; =!= { a b }", "'a' is not defined"),
+        (
+            "f :=> =!= +; # f",
+            "a lock can not be inside of something else",
+        ),
+        (
+            "+ :=> ^ 1; # !> =!= +",
+            "a lock can not be inside of something else",
+        ),
+        ("a $x b :=> ^ 1; =!= a b", "'a b' is not defined"),
+        ("=!= { }", "'}' makes no sense here"),
+        ("=!= { +\n-\n", "this block does not end"),
+        (
+            "f :=> { =!= f }; # f",
+            "a lock can not be inside of something else",
+        ),
+    ] {
+        fails(&format!("\n{text}"), &format!("line 2: {message}"));
+    }
+    let text = "f :=> {\n  !> 1\n  =!= +\n  !> 2\n}\n# f\n";
+    fails(text, "line 3: a lock can not be inside of something else");
+    // A pattern has at most 15 parts, so its name has, too.
+    let name = |count| format!("=!={}", " a".repeat(count));
+    let message = format!("line 1: '{}' is not defined", ["a"; 15].join(" "));
+    fails(&name(15), &message);
+    fails(&name(16), "line 1: this pattern has too many parts");
+}
+
+#[test]
 fn a_locked_pattern_keeps_what_it_uses() {
     let text = "g $x :=> ^ $x\nf $x :=> ^ g $x + 1\n=!= f\ng $x :=> ^ 100\n\
                 # !> f 5\n# !> g 5\nh $x :=> { ^ f $x + g $x }\n# !> h 1\n";
@@ -606,6 +642,89 @@ fn a_locked_pattern_keeps_what_it_uses() {
     let all = |line: fn(i32) -> String| (0..40).map(line).collect::<Vec<_>>().concat();
     let text = all(|i| format!("f{i} $x :=> ^ $x * {i}\n=!= f{i}\n# !> f{i} 5\n"));
     run(text).prints(all(|i| format!("{}\n", i * 5)));
+}
+
+#[test]
+fn a_lock_and_the_rest_do_not_mix() {
+    let f =
+        "k :=> ^ 1\nline :=> ^ k\nblock :=> { ^ k }\nf :=> ^ line + block * 10\n=!= f\nk :=> ^ 2\n";
+    // Finished code of one side is not used by the other one.
+    let live = "# !> line + block * 10\n";
+    run(format!("{f}{live}# !> f\n{live}# !> f\n")).prints("22\n11\n22\n11\n");
+    // A second lock comes too late.
+    run(format!("{f}=!= f\n# !> f\n")).prints("11\n");
+    // Symbols are still cut in the same way.
+    let text =
+        "$a @ $b :=> ^ $a + $b\nf $x :=> ^ $x@-1\n=!= f\n$a @- $b :=> ^ 100\n# !> f 5\n# !> 5@-1\n";
+    run(text).prints("4\n100\n");
+    // A type that was there before the lock adds nothing to it.
+    let text = "<t> :=> [4] { }\nf $x :=> ^ $x & $x\n=!= f\n<t> :=> [4] { ~$x :=> ^ 7 }\n\
+                # !> <t> & <t>\n# !> (f <t>).0\n# !> f 6\n";
+    run(text).prints("7\n0\n6\n");
+    // base.eso sees the meanings of types as before.
+    let text = "~$x :=> ^ 1\nf :=> ^ 1\n=!= f\n<t> :=> [4] { ~$x :=> ^ 7 }\n# !> <t> & <t>\n";
+    run(text).prints("7\n");
+}
+
+/// Whatever a program defines after the lock, `f` gives the same as before.
+#[test]
+fn nothing_gets_into_a_locked_definition() {
+    const SIGNS: [&str; 4] = ["@@", "@@%", "%%", "%"];
+    const NAMES: [&str; 3] = ["g", "h", "k"];
+    let mut random = Random(0x0e50_0010);
+    let mut changed = 0;
+    for _ in 0..12 {
+        let mut define = |part: usize| {
+            let (sign, other) = (
+                SIGNS[random.below(4)],
+                ["+", "-", "*", "&"][random.below(4)],
+            );
+            let (name, level) = (NAMES[random.below(3)], random.below(100));
+            let number = random.below(100);
+            match part {
+                0 => format!("$a {sign} $b z {level} :=> ^ ($a {other} $b) + {number}\n"),
+                1 => format!("{name} $x :=> ^ $x {other} {number}\n"),
+                2 => format!("{name} $x :=> {{ y <~ $x {other} {number}; ^ y }}\n"),
+                3 => format!("$a {other} $b z {level} :=> ^ ($a !& $b) !& {number}\n"),
+                4 => format!("$a {sign} {number} :=> ^ {number}\n{name} 3 :=> ^ {number}\n"),
+                5 => format!(
+                    "<t> :=> [32] {{\n$a {other} $b z {level} :=> ^ {number}\n~$x :=> ^ $x\n}}\n"
+                ),
+                6 => format!("<int> :=> [32] {{\n$a {sign} $b.. :=> ^ {number}\n}}\n"),
+                _ => format!("$a {sign}{sign} $b :=> ^ 1\n=!= {name}\n"),
+            }
+        };
+        let mut text = String::new();
+        for sign in SIGNS {
+            writeln!(text, "$a {sign} $b z 50 :=> ^ $a - $b").unwrap();
+        }
+        for name in NAMES {
+            writeln!(text, "{name} $x :=> ^ $x").unwrap();
+        }
+        for part in [0, 1, 2, 3, 0, 1, 3] {
+            text.push_str(&define(part));
+        }
+        text.push_str(
+            "f $x $y :=> {\n  z <~ g $x @@ h $y %% 4 + $x\n  ^ k z @@% $y % 3 - $x * 2 @@ $y\n}\n\
+             e $x $y :=> ^ g $x @@ h $y %% 4 + k $x @@% $y % 3 - $x * 2 @@ $y\n",
+        );
+        let show = "# !> f 3 5\n# !> e 3 5\n";
+        let before = run(format!("{text}{show}"));
+        let output = String::from_utf8(before.output).unwrap();
+        assert_eq!(before.end, Ok(0), "{text}{output}");
+        let before = output;
+        // The last part locks, so nothing may follow that changes what it locks.
+        let mut later = String::new();
+        for part in [0, 3, 1, 5, 4, 2, 6, 0, 3, 7] {
+            later.push_str(&define(part));
+        }
+        let free = run(format!("{text}{later}{show}")).output;
+        changed += usize::from(free != before.as_bytes());
+        run(format!("{text}=!= {{ f e }}\n{later}{show}")).prints(&before);
+        // Also if it was used before.
+        run(format!("{text}{show}=!= {{ f e }}\n{later}{show}")).prints(before.repeat(2));
+    }
+    assert!(changed > 9, "{changed}");
 }
 
 #[test]
