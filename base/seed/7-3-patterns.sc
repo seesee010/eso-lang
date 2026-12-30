@@ -33,6 +33,7 @@ const OF_C = 1                  -- the cell that is only set for C
 const INSTANCES = 5
 const DEFINED_AT = 6
 const KEPT = 7                  -- the tree of its line, see 7-7
+const C_GIVES = 7               -- for C: the type of `$$`, 0 without a `$$`
 cells meanings (512 * 1024)
 cells next_meaning 32 = 1
 macro get_meaning d n meaning field { get d n meanings 9 MEANING_BITS meaning field }

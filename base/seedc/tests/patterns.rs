@@ -560,6 +560,10 @@ fn mistakes_with_c_are_explained() {
             "in C, '$none' is not a hole",
         ),
         (
+            "f :=> !c> { $$ = (c_bit)1; $$ = (c_str){\"\", 0}; }",
+            "a definition can only give one type",
+        ),
+        (
             "f $&a :=> !c> { }",
             "only base can use '$&' and '$*' for now",
         ),
@@ -877,4 +881,27 @@ fn nonsense_does_no_harm() {
             end => panic!("{program}\n{output}\n{end:?}"),
         }
     }
+}
+
+/// Whatever stands in a block, base has to find its end or a mistake.
+#[test]
+fn nonsense_in_c_does_no_harm() {
+    const PIECES: [&str; 20] = [
+        "{", "}", "}", "\"", "'", "/", "*", "/*", "*/", "//", "\\", "\n", "$", "$$", "$a", "$none",
+        "=", "(c_str)", "x", " ",
+    ];
+    let mut random = Random(0x0e50_00c0);
+    let mut good = 0;
+    for _ in 0..400 {
+        let pieces = (0..random.below(12)).map(|_| PIECES[random.below(PIECES.len())]);
+        let text = format!("f $a :=> !c> {{ {} }}\n", pieces.collect::<String>());
+        let outcome = run(&text);
+        let output = String::from_utf8(outcome.output).unwrap();
+        match outcome.end {
+            Ok(0) => good += usize::from(output.is_empty()),
+            Ok(1) => assert!(output.starts_with("error: line "), "{text}\n{output}"),
+            end => panic!("{text}\n{output}\n{end:?}"),
+        }
+    }
+    assert!(good > 20, "{good}");
 }

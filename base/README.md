@@ -238,7 +238,11 @@ $a / $b z 90 :=> !c> {
 | `<str>` | `c_str`, which is `struct { const char *p; size_t n; }`. `p[n]` is always 0 |
 
 - **A hole is a constant in C.** With two holes of one name the last one counts.
-- **`$$` is the result.** Without any `$$` there is no value.
+- **`$$` is the result**, a variable that is 0 or empty at the beginning. Base can not
+  know the type of C, so it looks at the assignments: `$$ = (c_str)` is a `<str>`,
+  `$$ = (c_bit)` is a `<bit>`, everything else is an `<int>`. The cast has to be the
+  first thing behind the `=`, and one of them is enough for all assignments. Without
+  any `$$` there is no value. A text is always written like `$$ = (c_str){$t.p, $t.n};`.
 - **`$none;` ends the block without a result.** If the definition gives a value, that
   ends the program with a message, because there is no plan B in eso yet. `return`
   belongs to base: it would end the block before the result is taken.

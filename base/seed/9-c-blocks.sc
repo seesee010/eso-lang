@@ -11,6 +11,8 @@ text t_no_comment_end "this comment does not end"
 text t_c_none "in C, '$none' is not a hole"
 text t_c_is_late "C can not run while compiling yet"
 text t_none "none";         cells w_none 32;      know w_none t_none
+text t_c_bit "c_bit";       cells w_c_bit 32;     know w_c_bit t_c_bit
+text t_c_str "c_str";       cells w_c_str 32;     know w_c_str t_c_str
 text t_c_type "C only knows <int>, <bit> and <str> for now"
 
 macro say_number n { copy print_me n 32; call print_number }
@@ -23,6 +25,8 @@ cells c_is_written              -- the block goes to the output, or is only read
 cells c_begin 32                -- its `{`
 cells c_names 256               -- the holes that it can use
 cells c_depth 32
+cells c_result 32               -- the type of `$$`, 0 without a `$$`
+cells c_is_cast                 -- `c_result` is what a cast says
 
 -- `!c>` and `!c<` only have a meaning where C can stand. Everywhere else they are
 -- three words, as in `!c<5`.
@@ -125,7 +129,7 @@ proc pass_hole {
     is_character is character '$'
     if is {
       call advance
-      if c_is_written { say out_c_result }
+      if c_is_written { say out_c_result } else { call look_at_result }
     }
     leave is
     is_in is names character
@@ -162,6 +166,63 @@ proc find_hole {
     is_same is c_names.(16 * i) word WORD_BITS
     if is { set is_hole; copy hole_index index 32 }
     step index 0 32 is
+  }
+}
+
+-- `$$ = (c_str)` and `$$ = (c_bit)` say what type the result has. Everything
+-- else is an <int>. Begins behind the `$$`, and stays there.
+proc look_at_result {
+  cells begin 32
+  cells type 32
+  cells is
+  copy begin position 32
+  is_zero is c_result 32
+  if is { copy c_result int_type 32 }
+  assign type 0 32
+  loop {
+    call skip_blanks
+    is_character is character '='
+    not is is
+    leave is
+    call advance
+    call skip_blanks
+    is_character is character '('
+    not is is
+    leave is
+    call advance
+    call skip_blanks
+    is_in is names character
+    not is is
+    leave is
+    call read_word
+    call skip_blanks
+    is_character is character ')'
+    not is is
+    leave is
+    is_same is word w_c_bit WORD_BITS
+    if is { copy type bit_type 32 }
+    is_same is word w_c_str WORD_BITS
+    if is { copy type str_type 32 }
+    leave one
+  }
+  go_to begin
+  is_zero is type 32
+  if is { } else {
+    is_same is c_result type 32
+    not is is
+    and is is c_is_cast
+    if is { fail t_two_types }
+    copy c_result type 32
+    set c_is_cast
+  }
+}
+proc skip_blanks {
+  loop {
+    cells is
+    is_in is blanks character
+    not is is
+    leave is
+    call advance
   }
 }
 
@@ -224,11 +285,14 @@ proc define_c {
   if is_c_type { } else { fail_here t_c_type }
   copy c_begin token_at 32
   copy c_names new_names 256
+  assign c_result 0 32
+  clear c_is_cast
   clear c_is_written
   call pass_block
   call advance
   put_meaning meaning BODY c_begin 32
   put_meaning meaning IS_BLOCK flag 32
+  put_meaning meaning C_GIVES c_result 32
   call next_token
 }
 
