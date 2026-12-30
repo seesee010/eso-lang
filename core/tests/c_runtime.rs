@@ -503,6 +503,78 @@ fn bit_bridge() {
     Program::new(&[], code).expect("", b"", &ok(&[1, 0, 1, 0]));
 }
 
+/// A text goes from C to the cells and back. It may have a 0 and bytes above 127.
+#[test]
+fn text_bridge() {
+    let code = "int main(void) {\n\
+                \x20 const char bytes[] = {'a', 0, (char)-1, 'z'};\n\
+                \x20 eso_str s = {bytes, sizeof bytes};\n\
+                \x20 eso_next_text = 800;\n\
+                \x20 eso_set_str(64, s);\n\
+                \x20 s.n = 0;\n\
+                \x20 eso_set_str(128, s);\n\
+                \x20 s = eso_get_str(64);\n\
+                \x20 (void)fwrite(s.p, 1, s.n + 1, stdout);\n\
+                \x20 eso_free_str(s);\n\
+                \x20 s = eso_get_str(128);\n\
+                \x20 (void)printf(\"%u %u %u\", (unsigned)s.n, (unsigned)s.p[0], (unsigned)eso_next_text);\n\
+                \x20 eso_free_str(s);\n\
+                \x20 eso_end(0);\n\
+                }\n";
+    Program::new(&["-DESO_CELLS=832"], code).expect("", b"", &ok(b"a\0\xffz\x000 0 832"));
+}
+
+#[test]
+fn texts_stay_inside_of_the_world() {
+    let set = |next: &str, n: &str| {
+        let code = format!(
+            "int main(void) {{\n\
+             \x20 eso_str s = {{\"abcd\", {n}}};\n\
+             \x20 eso_next_text = {next};\n\
+             \x20 eso_set_str(64, s);\n\
+             \x20 (void)putchar('A');\n\
+             \x20 eso_end(0);\n\
+             }}\n"
+        );
+        Program::new(&["-DESO_CELLS=800"], &code)
+    };
+    set("768", "4").expect("", b"", &ok(b"A"));
+    let full = |next| failed(b"", &format!("no room for more texts ({next})"));
+    set("769", "4").expect("", b"", &full("769"));
+    set("801", "0").expect("", b"", &full("801"));
+    set("0", "(size_t)-1").expect("", b"", &full("0"));
+
+    // A world with 1024 cells has room for a text of 128 characters, at 0.
+    let get = |from: &str, n: &str| {
+        let code = format!(
+            "int main(void) {{\n\
+             \x20 eso_set(64, 32, {from});\n\
+             \x20 eso_set(96, 32, {n});\n\
+             \x20 eso_free_str(eso_get_str(64));\n\
+             \x20 (void)putchar('A');\n\
+             \x20 eso_end(0);\n\
+             }}\n"
+        );
+        Program::new(&["-DESO_CELLS=1024"], &code)
+    };
+    get("0", "128").expect("", b"", &ok(b"A"));
+    get("4294967295u", "0").expect("", b"", &ok(b"A"));
+    get("0", "129").expect("", b"", &failed(b"", "this text is too long (129)"));
+    let outside = failed(b"", "address outside of the world (1024)");
+    get("1", "128").expect("", b"", &outside);
+}
+
+#[test]
+fn nothing_ends_the_program_with_its_line() {
+    let main = "int main(void) {\n  (void)putchar('A');\n  eso_nothing(70000);\n}\n";
+    let expected = Outcome {
+        code: Some(1),
+        stdout: b"A".to_vec(),
+        stderr: String::from("error: line 70000: this gives nothing\n"),
+    };
+    Program::new(&[], main).expect("", b"", &expected);
+}
+
 #[test]
 fn the_end_gives_the_exit_code() {
     for code in [0, 7, 255] {

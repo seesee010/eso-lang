@@ -94,7 +94,7 @@ static inline void eso_getchar(uint32_t at) {
     m[at + 8] = c == EOF;
 }
 
-/* Bridge for C blocks: <bit> is unsigned, <int> is int32_t. */
+/* Bridge for C blocks: <bit> is unsigned, <int> is int32_t, <str> is eso_str. */
 static inline unsigned eso_get_bit(uint32_t at) {
     return (unsigned)eso_get(at, 1);
 }
@@ -112,6 +112,60 @@ static inline int32_t eso_get_int(uint32_t at) {
 
 static inline void eso_set_int(uint32_t at, int32_t v) {
     eso_set(at, 32, (uint32_t)v);
+}
+
+/* <str> has 64 cells: where its characters begin, and how many there are. Each
+ * of them has 8 cells. In C, p[n] is always 0. */
+typedef struct {
+    const char *p;
+    size_t n;
+} eso_str;
+
+/* A copy of the text, which stays until eso_free_str. */
+static inline eso_str eso_get_str(uint32_t at) {
+    const uint32_t from = eso_get(at, 32);
+    const uint32_t n = eso_get(at + 32, 32);
+    unsigned char *copy;
+    eso_str s;
+    if (n > (uint32_t)(ESO_CELLS) / 8) eso_fail("this text is too long", n);
+    if (n > 0) eso_check(from, n * 8);
+    copy = malloc((size_t)n + 1);
+    if (!copy) eso_fail("no memory for a text", n);
+    for (uint32_t i = 0; i < n; i++) {
+        copy[i] = (unsigned char)eso_get(from + i * 8, 8);
+    }
+    copy[n] = 0;
+    s.p = (const char *)copy;
+    s.n = n;
+    return s;
+}
+
+static inline void eso_free_str(eso_str s) {
+    free((void *)s.p);
+}
+
+/* The cells for the characters of the next text. A program that uses eso_set_str
+ * has to set this first, and all cells from there on have to be free. */
+static uint32_t eso_next_text;
+
+/* Copies the characters behind those of the last text. Nothing frees them. */
+static inline void eso_set_str(uint32_t at, eso_str s) {
+    const uint32_t cells = (uint32_t)(ESO_CELLS);
+    const uint32_t from = eso_next_text;
+    if (from > cells || s.n > (cells - from) / 8) eso_fail("no room for more texts", from);
+    for (size_t i = 0; i < s.n; i++) {
+        eso_set(eso_next_text, 8, (unsigned char)s.p[i]);
+        eso_next_text += 8;
+    }
+    eso_set(at, 32, from);
+    eso_set(at + 32, 32, (uint32_t)s.n);
+}
+
+/* For a definition that should give a value and has none. */
+static inline void eso_nothing(long line) {
+    (void)fflush(stdout);
+    (void)fprintf(stderr, "error: line %ld: this gives nothing\n", line);
+    exit(1);
 }
 
 #endif
