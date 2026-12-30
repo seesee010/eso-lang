@@ -537,6 +537,54 @@ fn mistakes_are_explained() {
 }
 
 #[test]
+fn mistakes_with_c_are_explained() {
+    for (text, message) in [
+        ("f :=> !c> $$ = 1;", "C stands in a block, like '!c> { }'"),
+        ("f :=> !c>\n{ }", "C stands in a block, like '!c> { }'"),
+        ("f :=> !c> { if (1) { }", "this block does not end"),
+        ("f :=> !c> { /* } */", "this block does not end"),
+        ("f :=> !c> { /* }", "this comment does not end"),
+        ("f :=> !c> { /* }\n\n", "this comment does not end"),
+        ("f :=> !c> { /*/ }", "this comment does not end"),
+        ("f :=> !c> { \"}", "this text does not end"),
+        ("f :=> !c> { 'a\n' }", "this text does not end"),
+        ("f :=> !c> { \"\\", "this text does not end"),
+        ("f :=> !c> { // }", "this block does not end"),
+        ("f :=> !c> { // \\\n }", "this block does not end"),
+        ("f :=> !c> { } }", "'}' closes nothing"),
+        ("f $a :=> !c> { $$ = $b; }", "'$b' is not defined"),
+        ("f $a :=> !c> { $$ = $ a; }", "a hole needs a name"),
+        ("f $a :=> !c> { $", "a hole needs a name"),
+        (
+            "f $a $none :=> !c> { $none; }",
+            "in C, '$none' is not a hole",
+        ),
+        (
+            "f $&a :=> !c> { }",
+            "only base can use '$&' and '$*' for now",
+        ),
+        ("!> !c> { }", "'!' makes no sense here"),
+        (
+            "<t> :=> [4] { f $x :=> !c> { } }",
+            "C only knows <int>, <bit> and <str> for now",
+        ),
+        (
+            "f :=> !c> { }; # f\n\n",
+            "C can not run while compiling yet",
+        ),
+        (
+            "f :=> !c> { $$ = 1; }; g :=> { ^ f }; # !> g",
+            "C can not run while compiling yet",
+        ),
+    ] {
+        fails(&format!("\n{text}"), &format!("line 2: {message}"));
+    }
+    // The line is that of the `#`, wherever the C is used.
+    let text = "f :=> !c> { }\ng :=> {\n  1\n  f\n}\n# g\n";
+    fails(text, "line 6: C can not run while compiling yet");
+}
+
+#[test]
 fn a_locked_pattern_can_not_change() {
     for (text, name) in [
         ("=!= +\n$a + $b :=> ^ 1", "+"),
@@ -551,6 +599,7 @@ fn a_locked_pattern_can_not_change() {
         ("a $x b $y :=> ^ 1; =!= a\na $x b $x :=> ^ 1", "a b"),
         ("~c $x :=> ^ 1; =!= ~c\n~c $x :=> ^ 1", "~c"),
         ("=!= <int>\n<int> :=> [32] { }", "<int>"),
+        ("f :=> !c> { }; =!= f\nf :=> ^ 1", "f"),
         ("=!= ?>\n?> $c.. $b :=> ^ 1", "?>"),
         // Not even for a type that is new.
         ("=!= *\n<t> :=> [4] { $a * $b z 10 :=> ^ 7 }", "*"),

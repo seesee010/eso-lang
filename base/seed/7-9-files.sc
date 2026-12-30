@@ -16,6 +16,7 @@ text t_not_for_types "this can not mean something else for a type"
 text t_other_size "this type has another size already"
 text t_too_many_types "too many types"
 
+cells is_c                      -- C begins here, see 9-c-blocks
 cells lock_symbol 32            -- `=!=`, as soon as base.eso has defined it
 
 text t_int "int"; cells w_int 32; know w_int t_int
@@ -29,6 +30,7 @@ proc define_code {
   cells flag 32
   call read_left_side
   call find_pattern
+  call look_for_c
   call next_token
   copy flag token_at 32
   is_zero is owner 32
@@ -43,10 +45,13 @@ proc define_code {
   put_meaning meaning DEFINED_AT flag 32
   put_meaning meaning BODY flag 32
   is_token is w_core
-  if is {
-    call define_core_word
-  } else {
-    call refuse_other_holes
+  if is { call define_core_word } else { call define_meaning }
+}
+proc define_meaning {
+  cells is
+  cells flag 32
+  call refuse_other_holes
+  if is_c { call define_c } else {
     if token_end { fail_here t_line_end }
     is_token is w_begin
     assign flag 0 32
@@ -55,11 +60,11 @@ proc define_code {
     if is {
       call skip_block
       call next_token
-      call look_for_end
-      if at_end { } else { call no_sense }
     } else { call skip_statement }
-    call share_meaning
   }
+  call look_for_end
+  if at_end { } else { call no_sense }
+  call share_meaning
 }
 -- A type of the program can be used by base.eso, and then its own definitions
 -- count. So they are added there too. What a program adds to `<int>` is not, because

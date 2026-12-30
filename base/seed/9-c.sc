@@ -65,7 +65,6 @@ proc program_statement {
 }
 
 -- Writing. Numbers are printed with `print_number`, which empties `print_me`.
-macro say_number n { copy print_me n 32; call print_number }
 text out_head "#include \"eso_rt.h\"\n\nvoid show_int(uint32_t at) {\n  (void)printf(\"%ld\\n\", (long)eso_get_int(at));\n}\n\nvoid show_bit(uint32_t at) {\n  (void)printf(\"%u\\n\", eso_get_bit(at));\n}\n\nvoid too_deep(void) {\n  (void)fflush(stdout);\n  (void)fputs(\"error: this calls itself too deeply\\n\", stderr);\n  exit(1);\n}\n\n"
 text out_function "void f"
 text out_open "(void) {\n"

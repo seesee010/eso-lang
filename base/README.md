@@ -2,9 +2,10 @@
 
 The second layer of the tower (SDD 0.7.3, chapter 10). It turns the 16
 instructions of the core into a language, one small level after the other. Each
-level only uses what the levels below it have made. There is one exception:
-messages. Level 1 can already fail, but a message names its line, and only level
-6 can print that number.
+level only uses what the levels below it have made. There are two exceptions.
+Level 1 can already fail, but a message names its line, and only level 6 can print
+that number. And level 7 goes through the program, so it hands over to level 9
+whatever will become C.
 
 | Level | What it adds                                         | File                   | State   |
 |-------|------------------------------------------------------|------------------------|---------|
@@ -17,7 +18,7 @@ messages. Level 1 can already fail, but a message names its line, and only level
 | 6     | `42` becomes a number and a number becomes `42`      | `seed/6-numbers.sc`    | works   |
 | 7     | patterns, `:=>`, types and `#`                       | `seed/7-*.sc`          | works   |
 | 8     | the usual symbols: `<~` `+` `-` `&` `!>` ...         | `base.eso`             | begun   |
-| 9     | writing C                                            | `seed/9-c.sc`          | begun   |
+| 9     | writing C, and C in eso                              | `seed/9-*.sc`          | begun   |
 
 The design document moves on to `base.eso` with level 5. Here the seed goes up to
 level 7. So `base.eso` is ordinary eso from its first line on, and everything in it
@@ -110,6 +111,7 @@ of the design document. This is how base does it:
 | `7-8-core-words.sc`  | what `!cc>` can name |
 | `7-9-files.sc`       | goes through a file, statement by statement |
 | `7-9-locks.sc`       | makes patterns final |
+| `9-c-blocks.sc`      | reads blocks of C |
 | `9-c.sc`             | keeps the code of the program and writes it as C |
 
 - **`$a !& $b :=> !cc> nand`** gives a pattern a meaning that is built in. Only
@@ -183,7 +185,8 @@ f $x :=> ^ $x + 1
   it with itself. No other pattern can use it, and no other symbol can begin with it,
   or a program could get in front of it.
 - **Not everything is a definition.** A variable still wins against a pattern with
-  the same name where it lives.
+  the same name where it lives, and C can change other C, for example with
+  `#define`.
 
 ## C
 
@@ -207,6 +210,46 @@ definition with a block, and writes all of it as C when the program has ended.
 - There is room for 16383 entries of code, for the whole program and all of its
   definitions. A row of cells that belong together is one entry. Variables of the
   program have 1048576 cells, which is 32768 numbers. The other half is the stack.
+
+## C in eso
+
+```
+$a / $b z 90 :=> !c> {
+  if ($b == 0) $none;
+  $$ = (int32_t)((int64_t)$a / $b);
+}
+```
+
+- **`!c>` gives a new pattern a meaning in C.** Base does not understand the C. It
+  only looks for the holes, `$$` and `$none`, and for the `}` that belongs to the
+  `{`. Quotes and comments are left alone, also when a `}` or a `$` is in there. So
+  every quote and brace has to be part of a pair, even behind `#if 0`. Everything else
+  is up to the C compiler. For a mistake in a block it names the line in the eso file,
+  which it calls `program.eso`, since base does not know the name. In its messages
+  `$$` is `eso_r`, and the holes are `eso_h0`, `eso_h1` and so on.
+- **`!c>` behind `:=>` is always C.** Everywhere else it is three words.
+- **`!c>` and `!cc>` are not the same.** `!c>` puts C into the program, and everyone
+  may do that. `!cc>` speaks to the compiler, and only `base.eso` can use it.
+
+| Type    | In C |
+|---------|------|
+| `<int>` | `int32_t` |
+| `<bit>` | `c_bit`, which is `unsigned`. As a result everything but 0 is 1 |
+| `<str>` | `c_str`, which is `struct { const char *p; size_t n; }`. `p[n]` is always 0 |
+
+- **A hole is a constant in C.** With two holes of one name the last one counts.
+- **`$$` is the result.** Without any `$$` there is no value.
+- **`$none;` ends the block without a result.** If the definition gives a value, that
+  ends the program with a message, because there is no plan B in eso yet. `return`
+  belongs to base: it would end the block before the result is taken.
+- **Some names belong to base**: all that begin with `eso_`, `f` with a number,
+  `c_bit`, `c_str`, `show_int`, `show_bit`, `too_deep`, and `m`, `addr` and `byte` from
+  `eso_rt.h`. A header that needs one of them can not be used.
+
+What is missing for now:
+
+- Using such a definition. It is read, but does not become a part of the program.
+- Holes with other types than these three.
 
 ## Messages
 
@@ -233,6 +276,11 @@ definition with a block, and writes all of it as C when the program has ended.
 | `error: line 3: base.eso line 17: ...` | line 3 used something from `base.eso`, and that went wrong |
 | `error: line 3: '+' can not change` | a pattern with this text is locked |
 | `error: line 3: a lock can not be inside of something else` | `=!=` is a line of its own, outside of blocks and definitions |
+| `error: line 3: C stands in a block, like '!c> { }'` | something else follows `!c>` |
+| `error: line 3: C only knows <int>, <bit> and <str> for now` | a definition in C with a hole, inside of another type |
+| `error: line 3: this comment does not end` | a `/*` in C without a `*/` |
+| `error: line 3: in C, '$none' is not a hole` | a definition in C has a hole with this name |
+| `error: line 3: C can not run while compiling yet` | something uses a definition that is C |
 
 They go to stdout, because the core has no way to write to stderr. The exit code
 is 1. They can not name the file yet: the core opens the main program and does not

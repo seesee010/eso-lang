@@ -1,0 +1,246 @@
+-- This Source Code Form is subject to the terms of the Mozilla Public
+-- License, v. 2.0. If a copy of the MPL was not distributed with this
+-- file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+-- Level 9, blocks of C: the meaning after `!c>`. Base does not understand C. It
+-- looks for the holes, `$$` and `$none`, and for the end of the block, which is
+-- the reason why it has to know quotes and comments. The rest is copied.
+
+text t_c_block "C stands in a block, like '!c> { }'"
+text t_no_comment_end "this comment does not end"
+text t_c_none "in C, '$none' is not a hole"
+text t_c_is_late "C can not run while compiling yet"
+text t_none "none";         cells w_none 32;      know w_none t_none
+text t_c_type "C only knows <int>, <bit> and <str> for now"
+
+macro say_number n { copy print_me n 32; call print_number }
+text out_c_result "eso_r"
+text out_c_none "return 1"
+text out_c_hole "eso_h"
+
+cells is_c_type
+cells c_is_written              -- the block goes to the output, or is only read
+cells c_begin 32                -- its `{`
+cells c_names 256               -- the holes that it can use
+cells c_depth 32
+
+-- `!c>` and `!c<` only have a meaning where C can stand. Everywhere else they are
+-- three words, as in `!c<5`.
+macro look_for_c_at from last {
+  cells at 32
+  cells letter 8
+  cells is
+  copy at from 32
+  load_all letter at 8 3
+  is_character is_c letter '!'
+  step at 3 32 is
+  load_all letter at 8 3
+  is_character is letter 'c'
+  and is_c is_c is
+  step at 3 32 is
+  load_all letter at 8 3
+  is_character is letter last
+  and is_c is_c is
+}
+-- After `:=>`. Goes behind the `!c>`, if there is one.
+proc look_for_c {
+  call ignore
+  look_for_c_at position '>'
+  if is_c { repeat i 3 { call advance } }
+}
+proc pass {
+  if c_is_written { output character }
+  call advance
+}
+
+-- `\` and what belongs to it. A line end can have two characters.
+proc pass_escape {
+  cells is
+  cells other
+  call pass
+  is_character is character '\r'
+  is_character other ahead '\n'
+  and is is other
+  if is { call pass }
+}
+
+-- From one quote to the next. A line end is only fine behind a `\`.
+proc pass_quoted {
+  cells quote 8
+  copy quote character 8
+  call pass
+  loop {
+    cells is
+    cells ends
+    is_character is character '\\'
+    if is { call pass_escape }
+    is_character ends character '\n'
+    not is is
+    and ends ends is
+    or ends ends done
+    if ends { fail no_end }
+    is_same ends character quote 8
+    and ends ends is
+    call pass
+    leave ends
+  }
+}
+
+-- From `/*` to `*/`, or from `//` to the end of the line.
+proc pass_comment {
+  cells begin 32
+  cells is_line
+  copy begin position 32
+  is_character is_line ahead '/'
+  call pass
+  call pass
+  loop {
+    cells is
+    cells other
+    if is_line {
+      is_character is character '\n'
+      or is is done
+      leave is
+      is_character is character '\\'
+      if is { call pass_escape }
+    } else {
+      if done { copy position begin 32; fail t_no_comment_end }
+      is_character is character '*'
+      is_character other ahead '/'
+      and is is other
+      if is { call pass; call pass }
+      leave is
+    }
+    call pass
+  }
+}
+
+-- `$name`, `$$` or `$none`.
+cells is_hole
+cells hole_index 32
+proc pass_hole {
+  cells is
+  call advance
+  loop {
+    is_character is character '$'
+    if is {
+      call advance
+      if c_is_written { say out_c_result }
+    }
+    leave is
+    is_in is names character
+    if is { } else { fail expected_name }
+    call read_word
+    is_same is word w_none WORD_BITS
+    if is { if c_is_written { say out_c_none } }
+    leave is
+    call find_hole
+    if is_hole { } else {
+      copy wanted_name word 32
+      set wanted_name.16
+      call begin_problem
+      call say_name
+      say t_not_defined
+      call end_problem
+    }
+    if c_is_written {
+      say out_c_hole
+      say_number hole_index
+    }
+    leave one
+  }
+}
+
+-- The number of the hole with the name `word`. With two of them the last one
+-- counts, as in eso.
+proc find_hole {
+  cells index 32
+  clear is_hole
+  assign index 0 32
+  repeat i 14 {
+    cells is
+    is_same is c_names.(16 * i) word WORD_BITS
+    if is { set is_hole; copy hole_index index 32 }
+    step index 0 32 is
+  }
+}
+
+-- From behind the `{` at `c_begin` to the `}` that belongs to it.
+proc pass_block {
+  assign c_depth 1 32
+  go_to c_begin
+  call advance
+  loop {
+    cells is
+    cells other
+    if done { copy position c_begin 32; fail no_block_end }
+    loop {
+      is_character is character '"'
+      is_character other character '\''
+      or is is other
+      if is { call pass_quoted }
+      leave is
+      is_character is ahead '/'
+      is_character other ahead '*'
+      or is is other
+      is_character other character '/'
+      and is is other
+      if is { call pass_comment }
+      leave is
+      is_character is character '$'
+      if is { call pass_hole }
+      leave is
+      is_character is character '{'
+      if is { step c_depth 0 32 other }
+      is_character is character '}'
+      if is { step_back c_depth 0 32 }
+      is_zero is c_depth 32
+      leave is
+      call pass
+      leave one
+    }
+    is_zero is c_depth 32
+    leave is
+  }
+}
+
+-- The definition whose `{` should be the current token. Goes to the token behind it.
+proc define_c {
+  cells is
+  cells flag 32 = BLOCK_OF_C
+  repeat i 14 {
+    is_same is new_names.(16 * i) w_none WORD_BITS
+    if is { fail_here t_c_none }
+  }
+  is_token is w_begin
+  if is { } else { fail_here t_c_block }
+  -- In a type, all holes have this type.
+  copy value_type owner 32
+  call look_for_c_type
+  is_zero is owner 32
+  or is_c_type is_c_type is
+  is_zero is hole_count 32
+  or is_c_type is_c_type is
+  if is_c_type { } else { fail_here t_c_type }
+  copy c_begin token_at 32
+  copy c_names new_names 256
+  clear c_is_written
+  call pass_block
+  call advance
+  put_meaning meaning BODY c_begin 32
+  put_meaning meaning IS_BLOCK flag 32
+  call next_token
+}
+
+proc c_is_late {
+  copy position statement_at 32
+  fail t_c_is_late
+}
+proc look_for_c_type {
+  cells is
+  is_same is_c_type value_type int_type 32
+  is_same is value_type bit_type 32
+  or is_c_type is_c_type is
+  is_same is value_type str_type 32
+  or is_c_type is_c_type is
+}

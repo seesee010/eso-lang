@@ -356,6 +356,8 @@ proc call_block {
   cells is_itself
   call sign
   call find_instance
+  get_meaning number 32 meaning IS_BLOCK
+  if number.OF_C { call c_is_late }
   is_zero is instance 32
   if is { call make_instance }
   clear is_itself
