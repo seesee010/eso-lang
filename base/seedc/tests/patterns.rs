@@ -209,6 +209,9 @@ fn the_best_pattern_wins() {
     run("1 + 1 :=> ^ 3\n# !> 1 + 1\n# !> 1 + 2").prints("3\n3\n");
     // Then fewer holes, then the newer one.
     run("ab $x $y :=> ^ 1\na b $x :=> ^ 2\n# !> a b 0").prints("2\n");
+    let two = "error: line 3: '2' makes no sense here\n";
+    run("f $x $y :=> ^ 1\nf $x.. :=> ^ 2\n# !> f 1 2").ends_with(1, two);
+    run("f $x.. :=> ^ 2\nf $x $y :=> ^ 1\n# !> f 1 2").ends_with(1, two);
     run("a $x..  :=> ^ 1\na $x :=> ^ 2\n# !> a 3").prints("2\n");
     run("a $x :=> ^ 1\na $y :=> ^ 2\n# !> a 3").prints("2\n");
     run("a $x :=> ^ 1\na $x.. :=> ^ 2\na $x :=> ^ 3\n# !> a 0").prints("3\n");
@@ -407,6 +410,8 @@ fn types_have_their_own_definitions() {
     let nib = "<nib> :=> [4] {\n  ~$x :=> ^ 7\n  $a <+> $b :=> ^ 8\n  !> $x.. :=> { !> 9 }\n}\n";
     run(format!("{nib}# !> ~<nib>; # !> ~5; # !> <nib>")).prints("7\n-6\n9\n");
     run(format!("{nib}# !> <nib> <+> <nib>")).prints("8\n");
+    let two = "<t> :=> [4] { f :=> { ^ 1 } 5 }";
+    fails(two, "line 1: '5' makes no sense here");
     // What comes after the type does not belong to it.
     run(format!("{nib}f $x :=> ^ 1\n# !> f 5")).prints("1\n");
     // The same definition works for several types.

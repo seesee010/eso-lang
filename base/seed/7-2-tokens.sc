@@ -19,8 +19,13 @@ cells token_word 32
 cells token_glued               -- nothing stands before it
 cells token_end                 -- the end of a line or file
 
--- Fields of a word: some pattern has it as a symbol, and one of base.eso does. What
--- a program invents does not change how base.eso is read.
+-- What a lock protects sees only what was there before. Meanings are numbered in
+-- the order of the file, so a view is the number of the first one that is too new.
+const EVERYTHING = 1024         -- 2^MEANING_BITS
+cells view 32 = EVERYTHING
+
+-- Fields of a word: since which meaning a pattern has it as a symbol, and whether
+-- one of base.eso does. What a program invents does not change how base.eso is read.
 const IS_PART = 2
 const IS_BASE_PART = 7
 
@@ -104,6 +109,7 @@ proc read_known_symbol {
   cells best_position 32
   cells found
   cells reads_base
+  cells since 32
   is_less reads_base position main_start 32
   clear found
   loop {
@@ -112,7 +118,12 @@ proc read_known_symbol {
     call look_up
     if is_new { } else {
       if reads_base { get_word is 1 word IS_BASE_PART } else {
-        get_word is 1 word IS_PART
+        cells is_part
+        get_word since 32 word IS_PART
+        is_zero is_part since 32
+        not is_part is_part
+        is_less is since view 32
+        and is is is_part
       }
       if is {
         set found

@@ -82,8 +82,8 @@ cells instruction 104
 cells instruction_at 32 = instruction
 cells spare 32 = SPARE
 -- The core has room for 2^20 instructions. The seed takes less than the first
--- 250000 of them, and gets a message of its own when the others are used up.
-cells appended 20 = 250000
+-- 300000 of them, and gets a message of its own when the others are used up.
+cells appended 20 = 300000
 text all_code_used "the lines with '#' need too much code"
 proc append_instruction {
   cells over

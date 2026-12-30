@@ -27,14 +27,20 @@ proc name_hole {
   hole_name new_name hole
 }
 
--- What the code of `meaning` can see right now.
+-- What the code of `meaning` can see right now. For that of base.eso the view makes no
+-- difference: from the program it only sees definitions for new types, and those are
+-- used by its lines, which are translated anew each time, and not by its blocks. So
+-- one `+` is enough for all locks.
 cells world_now 32
 proc find_world {
   cells at 32
   cells is
   get_meaning at 32 meaning DEFINED_AT
   is_less is at main_start 32
-  if is { copy world_now base_world 32 } else { copy world_now world 32 }
+  if is { copy world_now base_world 32 } else {
+    copy world_now world 32
+    copy world_now.16 view 11
+  }
 }
 
 -- `$a & $b` alone is used hundreds of times to add two numbers. So the trees of

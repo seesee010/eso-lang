@@ -14,6 +14,32 @@ text t_calls_itself " calls itself through another definition, that does not wor
 text t_gives_late " calls itself before it gives a value"
 text t_big_frame " needs too many cells to call itself"
 
+-- Goes to the next meaning of `seen_pattern` that is in the view, or to 0. Behind
+-- those of a pattern follow those of the one that it replaces.
+cells seen_pattern 32
+cells seen_meaning 32
+proc see_next {
+  loop {
+    cells is
+    is_zero is seen_meaning 32
+    if is {
+      is_zero is seen_pattern 32
+      leave is
+      get_pattern seen_meaning 32 seen_pattern MEANINGS
+      get_pattern seen_pattern 32 seen_pattern PARENT
+    } else { get_meaning seen_meaning 32 seen_meaning NEXT }
+    is_zero is seen_meaning 32
+    if is { clear is } else { is_less is seen_meaning view 32 }
+    leave is
+  }
+}
+macro first_meaning d pattern {
+  copy seen_pattern pattern 32
+  assign seen_meaning 0 32
+  call see_next
+  copy d seen_meaning 32
+}
+
 cells block_at 32               -- the `{` or the line that is translated next
 cells core_number 32            -- the core word that is used next
 cells is_give                   -- whether the last pattern was a `^`
@@ -328,16 +354,12 @@ proc does_not_know {
 -- hole.
 proc choose_meaning {
   cells is
-  cells parent 32
-  get_pattern parent 32 problem_pattern PARENT
-  get_pattern meaning 32 problem_pattern MEANINGS
+  copy seen_pattern problem_pattern 32
+  assign seen_meaning 0 32
   loop {
     cells wanted_type 32
-    is_zero is meaning 32
-    if is {
-      get_pattern meaning 32 parent MEANINGS
-      assign parent 0 32
-    }
+    call see_next
+    copy meaning seen_meaning 32
     is_zero is meaning 32
     if is { call does_not_know }
     get_meaning wanted_type 32 meaning OWNER
@@ -356,8 +378,21 @@ proc choose_meaning {
     }
     is_same is argument next_argument 32
     leave is
-    get_meaning meaning 32 meaning NEXT
   }
+}
+
+-- What a locked pattern uses sees only what was there before the lock. If it is
+-- used by another one, the older of the two locks counts.
+proc change_view {
+  cells locked 32
+  cells is
+  cells other
+  get_pattern locked 32 problem_pattern LOCKED
+  is_zero is locked 32
+  not is is
+  is_less other locked view 32
+  and is is other
+  if is { copy view locked 32 }
 }
 
 -- Some core words need more than the values of their holes, so they are asked
@@ -378,6 +413,7 @@ proc translate_pattern {
   const old_first = frame.96
   const old_next = frame.128
   const gives = frame.160
+  const old_view = frame.161
   cells number 32
   cells is
   enter frame 192
@@ -407,7 +443,10 @@ proc translate_pattern {
     is_zero is core_number 32
     if is {
       get_meaning number 32 meaning IS_BLOCK
+      copy old_view view 11
+      call change_view
       if number { call call_block } else { call copy_line }
+      copy view old_view 11
     } else {
       is_same gives core_number give_number 32
       call translate_core_word

@@ -10,13 +10,13 @@
 -- Fields of a pattern. The parts follow from field 8 on, with 16 cells each.
 const PATTERN_BITS = 10
 const NEXT = 0                  -- in the list of the word it belongs to
-const LENGTH = 1                -- of all fixed text
-const HOLES = 2                 -- how many
+const RANK = 1                  -- the higher one wins
+const LOCKED = 2                -- the view that a lock has made, or 0
 const LEVEL = 3                 -- `z`, 0 for a command
 const MEANINGS = 4              -- the newest one
-const CHILD = 5                 -- the same one in the program, if that changed it
-const IS_IN_BASE = 6            -- base.eso has defined it
-const PARENT = 7                -- the same one in base.eso, if the program changed it
+const CHILD = 5                 -- the newer one that replaces it
+const BORN = 6                  -- its first meaning, 0 if it is from base.eso
+const PARENT = 7                -- the older one that it replaces
 cells patterns (512 * 1024)
 cells next_pattern 32 = 1
 macro get_pattern d n pattern field { get d n patterns 9 PATTERN_BITS pattern field }
@@ -60,6 +60,8 @@ text too_many_patterns "too many patterns"
 text too_many_meanings "too many definitions"
 text only_local "':=>>' does not exist yet"
 
+cells last_lock 32              -- the newest view that a lock has made
+
 cells is_base                   -- whether base.eso is being read
 cells new_parts 256
 cells new_names 256
@@ -68,6 +70,7 @@ cells hole_count 32
 cells new_level 32
 cells has_level
 cells new_length 32
+cells new_rank 32
 cells is_infix
 
 macro part_at at parts index { cells t 32 = parts; copy t.4 index 4; copy at t 32 }
@@ -214,6 +217,7 @@ proc read_left_side {
     store_all at part 16 4
     step part_count 0 32 is
   }
+  cells since 32
   clear is_left_side
   call read_level
   if has_level { } else {
@@ -231,7 +235,9 @@ proc read_left_side {
     if is {
       assign measured 0 32
       copy measured part WORD_BITS
-      put_word measured IS_PART one 1
+      get_word since 32 measured IS_PART
+      is_zero is since 32
+      if is { put_word measured IS_PART next_meaning 32 }
       if is_base { put_word measured IS_BASE_PART one 1 }
       call measure
     }
@@ -244,6 +250,9 @@ cells pattern 32
 cells list_word 32
 proc find_pattern {
   cells is
+  -- Longer text comes first, then fewer holes. There are at most 15 of them.
+  copy new_rank.4 new_length 28
+  repeat i 4 { not new_rank.i hole_count.i }
   is_value is new_parts.13 FIXED 3
   not is_infix is
   assign list_word 0 32
@@ -269,13 +278,17 @@ proc find_pattern {
   }
   loop {
     cells is_known
-    cells was_in_base
+    cells born 32
     is_zero is pattern 32
     not is_known is
     if is_known {
       if has_level { } else { get_pattern new_level 32 pattern LEVEL }
-      get_pattern was_in_base 1 pattern IS_IN_BASE
-      is_same is_known was_in_base is_base 1
+      get_pattern born 32 pattern BORN
+      is_zero is born 32
+      is_same is_known is is_base 1
+      -- A lock may need it the way it is.
+      is_less is born last_lock 32
+      if is { clear is_known }
     }
     if is_known {
       -- The same file defines it again, so it is the newest one now.
@@ -287,7 +300,7 @@ proc find_pattern {
   }
 }
 
--- `pattern` is the one from base.eso that the program changes, or 0.
+-- `pattern` is the one that is replaced, or 0.
 proc add_pattern {
   cells parent 32
   cells at 32
@@ -296,10 +309,9 @@ proc add_pattern {
   take_entry pattern next_pattern PATTERN_BITS too_many_patterns
   field_at at patterns 9 PATTERN_BITS pattern 8
   store_all at new_parts 256 8
-  put_pattern pattern LENGTH new_length 32
-  put_pattern pattern HOLES hole_count 32
+  put_pattern pattern RANK new_rank 32
   put_pattern pattern LEVEL new_level 32
-  put_pattern pattern IS_IN_BASE is_base 1
+  if is_base { } else { put_pattern pattern BORN next_meaning 32 }
   put_pattern pattern PARENT parent 32
   is_zero is parent 32
   if is { } else { put_pattern parent CHILD pattern 32 }
@@ -332,20 +344,13 @@ proc link_pattern {
   call begin_list
   loop {
     cells stop
-    cells length 32
-    cells holes 32
+    cells rank 32
     load_all other link 32 5
     is_zero stop other 32
     leave stop
-    get_pattern length 32 other LENGTH
-    is_less stop length new_length 32
-    leave stop
-    is_same stop length new_length 32
-    if stop {
-      get_pattern holes 32 other HOLES
-      is_less stop holes hole_count 32
-      not stop stop
-    }
+    get_pattern rank 32 other RANK
+    is_less stop new_rank rank 32
+    not stop stop
     leave stop
     field_at link patterns 9 PATTERN_BITS other NEXT
   }
@@ -374,16 +379,4 @@ proc add_meaning {
   store_all at new_names 256 8
   step world 0 32 over
   if is_base { step base_world 0 32 over }
-}
-
--- Where nothing in the program fits, the meanings from base.eso follow.
-macro first_meaning d pattern {
-  cells parent 32
-  cells is
-  get_pattern d 32 pattern MEANINGS
-  is_zero is d 32
-  if is {
-    get_pattern parent 32 pattern PARENT
-    get_pattern d 32 parent MEANINGS
-  }
 }

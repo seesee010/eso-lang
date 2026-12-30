@@ -72,9 +72,20 @@ macro copy_field field from {
 proc share_meaning {
   cells from 32
   cells to 32
+  cells older 32
   cells is
   copy from meaning 32
-  get_pattern to 32 pattern PARENT
+  -- Only the oldest one can be from base.eso.
+  copy older pattern 32
+  loop {
+    is_zero is older 32
+    leave is
+    copy to older 32
+    get_pattern older 32 older PARENT
+  }
+  get_pattern older 32 to BORN
+  is_zero is older 32
+  if is { } else { assign to 0 32 }
   is_less is owner next_program_type 32
   if is { assign to 0 32 }
   is_zero is to 32
