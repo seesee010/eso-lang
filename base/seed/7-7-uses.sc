@@ -41,6 +41,9 @@ proc find_world {
     copy world_now world 32
     copy world_now.16 view 11
   }
+  -- C sees nothing of eso.
+  get_meaning at 32 meaning IS_BLOCK
+  if at.OF_C { assign world_now 0 32 }
 }
 
 -- `$a & $b` alone is used hundreds of times to add two numbers. So the trees of
@@ -356,10 +359,11 @@ proc call_block {
   cells is_itself
   call sign
   call find_instance
-  get_meaning number 32 meaning IS_BLOCK
-  if number.OF_C { call c_is_late }
   is_zero is instance 32
-  if is { call make_instance }
+  if is {
+    get_meaning number 32 meaning IS_BLOCK
+    if number.OF_C { call make_c_instance } else { call make_instance }
+  }
   clear is_itself
   get_instance number 32 IS_READY
   if number { } else { call check_itself; set is_itself }

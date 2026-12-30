@@ -613,6 +613,10 @@ fn mistakes_with_c_are_explained() {
             "C only knows <int>, <bit> and <str> for now",
         ),
         (
+            "f $x :=> !c> { }; <t> :=> [4] { }; f <t>",
+            "'f' does not know what to do with <t>",
+        ),
+        (
             "f :=> !c> { }; # f\n\n",
             "C can not run while compiling yet",
         ),

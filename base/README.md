@@ -65,8 +65,8 @@ echo 'x <~ 42 + 007' > /tmp/numbers.eso
 cargo run --release -- /tmp/numbers.seed /tmp/numbers.eso
 ```
 
-The tests are in `seedc/tests/words.rs`, `numbers.rs`, `patterns.rs` and
-`programs.rs`.
+The tests are in `seedc/tests/words.rs`, `numbers.rs`, `patterns.rs`,
+`programs.rs` and `c_blocks.rs`.
 
 ## Words
 
@@ -111,7 +111,7 @@ of the design document. This is how base does it:
 | `7-8-core-words.sc`  | what `!cc>` can name |
 | `7-9-files.sc`       | goes through a file, statement by statement |
 | `7-9-locks.sc`       | makes patterns final |
-| `9-c-blocks.sc`      | reads blocks of C |
+| `9-c-blocks.sc`      | reads blocks of C, and turns them into definitions |
 | `9-c.sc`             | keeps the code of the program and writes it as C |
 
 - **`$a !& $b :=> !cc> nand`** gives a pattern a meaning that is built in. Only
@@ -253,13 +253,19 @@ $a / $b z 90 :=> !c> {
 - **`$none;` ends the block without a result.** If the definition gives a value, that
   ends the program with a message, because there is no plan B in eso yet. `return`
   belongs to base: it would end the block before the result is taken.
+- **A text for C is a copy**, and only there until the block ends. A text from C is
+  copied at the end of the block, so it may be a part of a hole or a local array.
+  Nothing frees these characters yet, and there is room for 524288 of them.
+- **For each combination of types the block is there once**, with its own `static`
+  variables. The blocks come in the order in which they are used, so none should
+  rely on a `#define` of another one.
 - **Some names belong to base**: all that begin with `eso_`, `f` with a number,
   `c_bit`, `c_str`, `show_int`, `show_bit`, `too_deep`, and `m`, `addr` and `byte` from
   `eso_rt.h`. A header that needs one of them can not be used.
 
 What is missing for now:
 
-- Using such a definition. It is read, but does not become a part of the program.
+- C in lines with `#`. It has to run while compiling, and the core can not do that.
 - Holes with other types than these three.
 
 ## Messages
@@ -292,7 +298,9 @@ What is missing for now:
 | `error: line 3: C only knows <int>, <bit> and <str> for now` | a definition in C with a hole, inside of another type |
 | `error: line 3: this comment does not end` | a `/*` in C without a `*/` |
 | `error: line 3: in C, '$none' is not a hole` | a definition in C has a hole with this name |
-| `error: line 3: C can not run while compiling yet` | something uses a definition that is C |
+| `error: line 3: C can not run while compiling yet` | a line with `#` needs a definition that is C |
+| `error: line 3: this gives nothing` | from the program, on stderr: the C that begins in line 3 has used `$none`, but gives a value otherwise |
+| `error: no room for more texts (16777216)` | from the program, on stderr: C has given too many characters. The number is the cell where the next text would begin |
 
 They go to stdout, because the core has no way to write to stderr. The exit code
 is 1. They can not name the file yet: the core opens the main program and does not

@@ -356,9 +356,60 @@ proc define_c {
   call next_token
 }
 
+-- Entries of a block of C, which only level 9 knows.
+const C_HOLE = 'V'              -- its number, its cells, its type
+const C_CALL = 'T'              -- the meaning, the cells of the result, its type
+
 proc c_is_late {
   copy position statement_at 32
   fail t_c_is_late
+}
+const C_IS_LATE = proc c_is_late
+
+-- Like `make_instance`. The code in the program carries the values to C and back.
+-- The core can not run C, so the code there is only a message.
+proc make_c_instance {
+  cells old_begin 32
+  cells index 32
+  cells number 32 = C_IS_LATE
+  cells is
+  copy old_begin code_begin 32
+  copy code_begin next_code 32
+  call add_instance
+  assign index 0 32
+  copy argument first_argument 32
+  loop {
+    is_same is argument next_argument 32
+    leave is
+    call take_argument
+    call look_for_c_type
+    if is_c_type { } else { call does_not_know }
+    get_type wanted_cells 32 value_type TYPE_SIZE
+    call allocate
+    emit C_HOLE index new_cells value_type
+    step index 0 32 is
+    step argument 0 32 is
+  }
+  get_meaning value_type 32 meaning C_GIVES
+  put_instance GIVES_TYPE value_type 32
+  is_zero is value_type 32
+  if is { } else {
+    get_type wanted_cells 32 value_type TYPE_SIZE
+    call allocate
+    put_instance GIVES_AT new_cells 32
+  }
+  emit C_CALL meaning new_cells value_type
+  put_instance CELLS_END next_user 32
+  put_instance IS_READY unit 32
+  take_down definition next_definition
+  put_instance DEFINITION definition 32
+  call begin_definition
+  call keep_c
+  copy next_code code_begin 32
+  emit 'c' number nought nought
+  emit 'e' nought nought nought
+  call append_code
+  copy code_begin old_begin 32
 }
 proc look_for_c_type {
   cells is
