@@ -123,10 +123,23 @@ proc note_stuck {
   assign tree 0 32
 }
 
--- base.eso does not see the patterns of the program.
+-- base.eso does not see the patterns of the program. Others do not see what is too
+-- new for their view, and what has been replaced. That could have another level.
 macro look_for_hidden d pattern {
-  clear d
-  if is_base { get_pattern d 1 pattern IS_IN_BASE; not d d }
+  cells other 32
+  cells is
+  get_pattern other 32 pattern BORN
+  if is_base { is_zero d other 32 } else {
+    is_less d other view 32
+    get_pattern other 32 pattern CHILD
+    is_zero is other 32
+    if is { } else {
+      get_pattern other 32 other BORN
+      is_less is other view 32
+      if is { clear d }
+    }
+  }
+  not d d
 }
 
 cells match_pattern 32

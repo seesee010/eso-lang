@@ -13,6 +13,7 @@ const COUNT = 6
 const TYPE = 7                  -- not for `!cc>`, this is what `<int>` means
 const WHEN = 8
 const WHILE = 9
+const LOCK = 10
 
 cells number_of_word 32
 macro core_word name n {
@@ -29,6 +30,7 @@ text c_bit "bit";       core_word c_bit BIT
 text c_count "count";   core_word c_count COUNT
 text c_when "when";     core_word c_when WHEN
 text c_while "while";   core_word c_while WHILE
+text c_lock "lock";     core_word c_lock LOCK
 
 text t_only_bits "a single bit can only be a <bit>"
 text t_two_types "a definition can only give one type"
@@ -70,6 +72,8 @@ proc translate_core_word {
     if is { call core_when; leave one }
     is_value is core_number WHILE 32
     if is { call core_while; leave one }
+    is_value is core_number LOCK 32
+    if is { get_tree position 32 tree BEGINS_AT; fail t_lock_inside }
     call core_type
     leave one
   }

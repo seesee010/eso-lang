@@ -11,9 +11,11 @@ const KEEP_BITS = 14
 cells kept_code (128 * 16384)
 cells next_kept_code 32
 text too_much_program "this program needs too much code"
--- Two more letters for entries, which mark where a piece of code begins.
+-- More letters for entries. The first three mark where a piece of code begins.
 const DEFINITION_ROW = 'D'      -- the code of the definition in the first operand
 const PROGRAM_ROW = 'P'         -- the code of a statement of the program
+const C_ROW = 'X'               -- a definition in C
+const HEADER_ROW = 'H'          -- a header for C, no code belongs to it
 cells has_program
 
 cells keep_entry 128
@@ -46,6 +48,30 @@ proc keep_definition {
   copy keep_entry.8 definition 32
   call keep_code
 }
+cells has_c
+proc keep_c {
+  set has_c
+  assign keep_entry C_ROW 8
+  copy keep_entry.8 definition 32
+  call keep_code
+}
+
+-- `!c< "fcntl.h"`, where `!c<` is the current token. The text already has the
+-- quotes that C wants.
+proc include_header {
+  cells is
+  cells is_empty
+  call next_token
+  is_value is token TEXT 3
+  is_token is_empty w_no_header
+  not is_empty is_empty
+  and is is is_empty
+  if is { } else { fail_here t_c_header }
+  assign keep_entry HEADER_ROW 8
+  copy keep_entry.8 token_word 32
+  call keep_one
+  call next_token
+}
 
 proc program_statement {
   cells after 32
@@ -65,8 +91,9 @@ proc program_statement {
 }
 
 -- Writing. Numbers are printed with `print_number`, which empties `print_me`.
-macro say_number n { copy print_me n 32; call print_number }
-text out_head "#include \"eso_rt.h\"\n\nvoid show_int(uint32_t at) {\n  (void)printf(\"%ld\\n\", (long)eso_get_int(at));\n}\n\nvoid show_bit(uint32_t at) {\n  (void)printf(\"%u\\n\", eso_get_bit(at));\n}\n\nvoid too_deep(void) {\n  (void)fflush(stdout);\n  (void)fputs(\"error: this calls itself too deeply\\n\", stderr);\n  exit(1);\n}\n\n"
+text out_first "#include \"eso_rt.h\"\n"
+text out_include "#include "
+text out_head "\nvoid show_int(uint32_t at) {\n  (void)printf(\"%ld\\n\", (long)eso_get_int(at));\n}\n\nvoid show_bit(uint32_t at) {\n  (void)printf(\"%u\\n\", eso_get_bit(at));\n}\n\nvoid too_deep(void) {\n  (void)fflush(stdout);\n  (void)fputs(\"error: this calls itself too deeply\\n\", stderr);\n  exit(1);\n}\n\n"
 text out_function "void f"
 text out_open "(void) {\n"
 text out_close "}\n\n"
@@ -253,6 +280,187 @@ proc write_entry {
   if is { say out_close }
 }
 
+-- Definitions in C. Each one is two functions: one with the C from eso, which also
+-- keeps the result, and one that gets the values for it and looks like that of a
+-- block in eso. The first ones come last, because `#line` counts for all that
+-- follows, so they are declared before.
+const SHAPE = 'S'
+const BODY_OF_C = 'B'
+const FREE_CELLS = user + USER_SIZE
+text out_c_types "typedef unsigned c_bit;\ntypedef eso_str c_str;\n\n"
+text out_c_texts "  eso_next_text = "
+text out_c_static "static int eso_c"
+text out_c_const "const "
+text out_c_int "int32_t "
+text out_c_bit "c_bit "
+text out_c_str "c_str "
+text out_c_comma ", "
+text out_c_none_at_all "void"
+text out_c_shape_end ");\n"
+text out_c_open ") {\n"
+text out_c_use "  (void)eso_h"
+text out_c_line "#line "
+text out_c_program " \"program.eso\"\n"
+text out_c_return "  return 0;\n}\n"
+text out_c_value "  "
+text out_c_get_int " = eso_get_int("
+text out_c_get_bit " = eso_get_bit("
+text out_c_get_str " = eso_get_str("
+text out_c_new_int "  int32_t eso_r = 0;\n"
+text out_c_new_bit "  c_bit eso_r = 0;\n"
+text out_c_new_str "  c_str eso_r = {\"\", 0};\n"
+text out_c_if "  if (eso_c"
+text out_c_drop "  (void)eso_c"
+text out_c_with "("
+text out_c_else ")) eso_nothing("
+text out_c_set_int "  eso_set_int("
+text out_c_set_bit "  eso_set_bit("
+text out_c_set_str "  eso_set_str("
+text out_c_set_end ", eso_r);\n"
+text out_c_free "  eso_free_str(eso_h"
+
+-- Goes to the next hole of the function that begins at `c_row`. Behind the last one,
+-- `out_entry` is the C_CALL of the function.
+cells c_row 32
+cells c_index 32
+cells gives_value
+macro next_hole is_end {
+  cells at 32
+  cells over
+  step c_index 0 32 over
+  field_at at kept_code 7 KEEP_BITS c_index 0
+  load_all out_entry at 128 7
+  is_value is_end out_entry C_CALL 8
+}
+-- Says one of three texts, for an <int>, a <bit> or a <str>.
+macro say_for_type type for_int for_bit for_str {
+  cells is
+  is_same is type int_type 32
+  if is { say for_int }
+  is_same is type bit_type 32
+  if is { say for_bit }
+  is_same is type str_type 32
+  if is { say for_str }
+}
+
+proc write_c_shape {
+  cells any
+  say out_c_static
+  say_number out_entry.8
+  say out_c_with
+  copy c_index c_row 32
+  clear any
+  loop {
+    cells is_end
+    next_hole is_end
+    leave is_end
+    if any { say out_c_comma }
+    set any
+    say out_c_const
+    say_for_type out_entry.72 out_c_int out_c_bit out_c_str
+    say out_c_hole
+    say_number out_entry.8
+  }
+  if any { } else { say out_c_none_at_all }
+}
+
+proc write_c_body {
+  cells names_at 32
+  output newline
+  call write_c_shape
+  say out_c_open
+  copy c_index c_row 32
+  loop {
+    cells is_end
+    next_hole is_end
+    leave is_end
+    say out_c_use
+    say_number out_entry.8
+    say out_number_end
+  }
+  say_for_type out_entry.72 out_c_new_int out_c_new_bit out_c_new_str
+  get_meaning c_begin 32 out_entry.8 BODY
+  field_at names_at meanings 9 MEANING_BITS out_entry.8 8
+  load_all c_names names_at 256 8
+  say out_c_line
+  copy position c_begin 32
+  call find_line
+  call print_number
+  say out_c_program
+  set c_is_written
+  call pass_block
+  output newline
+  call look_for_value
+  if gives_value {
+    say_for_type out_entry.72 out_c_set_int out_c_set_bit out_c_set_str
+    say_number out_entry.40
+    say out_c_set_end
+  }
+  say out_c_return
+}
+proc look_for_value {
+  is_zero gives_value out_entry.72 32
+  not gives_value gives_value
+}
+
+proc write_c_call {
+  cells number 32
+  cells any
+  copy number out_entry.8 32
+  say out_function
+  say_number number
+  say out_open
+  copy c_index c_row 32
+  loop {
+    cells is_end
+    next_hole is_end
+    leave is_end
+    say out_c_value
+    say_for_type out_entry.72 out_c_int out_c_bit out_c_str
+    say out_c_hole
+    say_number out_entry.8
+    say_for_type out_entry.72 out_c_get_int out_c_get_bit out_c_get_str
+    say_number out_entry.40
+    say out_show_end
+  }
+  call look_for_value
+  if gives_value { say out_c_if } else { say out_c_drop }
+  say_number number
+  say out_c_with
+  copy c_index c_row 32
+  clear any
+  loop {
+    cells is_end
+    next_hole is_end
+    leave is_end
+    if any { say out_c_comma }
+    set any
+    say out_c_hole
+    say_number out_entry.8
+  }
+  if gives_value {
+    say out_c_else
+    get_meaning position 32 out_entry.8 BODY
+    call find_line
+    call print_number
+  }
+  say out_show_end
+  copy c_index c_row 32
+  loop {
+    cells is
+    cells is_end
+    next_hole is_end
+    leave is_end
+    is_same is out_entry.72 str_type 32
+    if is {
+      say out_c_free
+      say_number out_entry.8
+      say out_show_end
+    }
+  }
+  say out_close
+}
+
 -- Goes through what is kept, and writes the pieces that `out_wanted` marks.
 cells out_wanted 8
 proc write_kept {
@@ -279,6 +487,26 @@ proc write_kept {
     } else {
       is_value is out_entry PROGRAM_ROW 8
       if is { is_value is_in out_wanted PROGRAM_ROW 8 } else {
+        -- `write_entry` knows no letter of what follows, so it writes nothing of it.
+        is_value is out_entry C_ROW 8
+        if is {
+          copy c_row index 32
+          is_value is out_wanted DEFINITION_ROW 8
+          if is { call write_c_call }
+          is_value is out_wanted SHAPE 8
+          if is { call write_c_shape; say out_c_shape_end }
+          is_value is out_wanted BODY_OF_C 8
+          if is { call write_c_body }
+        }
+        is_value is out_entry HEADER_ROW 8
+        if is {
+          is_value is out_wanted HEADER_ROW 8
+          if is {
+            say out_include
+            say_word out_entry.8
+            output newline
+          }
+        }
         if is_in { call write_entry }
       }
     }
@@ -288,8 +516,17 @@ proc write_kept {
 
 proc write_c {
   if has_program {
+    say out_first
+    assign out_wanted HEADER_ROW 8
+    call write_kept
     say out_head
     call find_used_labels
+    if has_c {
+      say out_c_types
+      assign out_wanted SHAPE 8
+      call write_kept
+      output newline
+    }
     assign out_wanted DEFINITION_ROW 8
     call write_kept
     cells pointer_at 32 = stack_pointer
@@ -300,8 +537,18 @@ proc write_c {
     say out_stack_end
     say_number stack_at
     say out_show_end
+    if has_c {
+      cells texts_at 32 = FREE_CELLS
+      say out_c_texts
+      say_number texts_at
+      say out_number_end
+    }
     assign out_wanted PROGRAM_ROW 8
     call write_kept
     say out_end
+    if has_c {
+      assign out_wanted BODY_OF_C 8
+      call write_kept
+    }
   }
 }

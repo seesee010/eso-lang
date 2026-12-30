@@ -184,6 +184,8 @@ fn a_changed_definition_keeps_its_level() {
 fn a_level_can_be_changed() {
     run("$a & $b z 90 :=> ^ ~($a !& $b)\n# !> 6 & 2 + 1").prints("3\n");
     run("$a <+> $b :=> ^ 1\n$a <+> $b z 90 :=> ^ $a - $b\n# !> 9 - 3 <+> 1").prints("7\n");
+    // Also a lower one than in base.eso, where `&` comes before `==`.
+    run("$a & $b z 10 :=> ^ 100\n# !> 1 == 3 & 1").prints("100\n");
 }
 
 #[test]
@@ -207,6 +209,9 @@ fn the_best_pattern_wins() {
     run("1 + 1 :=> ^ 3\n# !> 1 + 1\n# !> 1 + 2").prints("3\n3\n");
     // Then fewer holes, then the newer one.
     run("ab $x $y :=> ^ 1\na b $x :=> ^ 2\n# !> a b 0").prints("2\n");
+    let two = "error: line 3: '2' makes no sense here\n";
+    run("f $x $y :=> ^ 1\nf $x.. :=> ^ 2\n# !> f 1 2").ends_with(1, two);
+    run("f $x.. :=> ^ 2\nf $x $y :=> ^ 1\n# !> f 1 2").ends_with(1, two);
     run("a $x..  :=> ^ 1\na $x :=> ^ 2\n# !> a 3").prints("2\n");
     run("a $x :=> ^ 1\na $y :=> ^ 2\n# !> a 3").prints("2\n");
     run("a $x :=> ^ 1\na $x.. :=> ^ 2\na $x :=> ^ 3\n# !> a 0").prints("3\n");
@@ -405,6 +410,8 @@ fn types_have_their_own_definitions() {
     let nib = "<nib> :=> [4] {\n  ~$x :=> ^ 7\n  $a <+> $b :=> ^ 8\n  !> $x.. :=> { !> 9 }\n}\n";
     run(format!("{nib}# !> ~<nib>; # !> ~5; # !> <nib>")).prints("7\n-6\n9\n");
     run(format!("{nib}# !> <nib> <+> <nib>")).prints("8\n");
+    let two = "<t> :=> [4] { f :=> { ^ 1 } 5 }";
+    fails(two, "line 1: '5' makes no sense here");
     // What comes after the type does not belong to it.
     run(format!("{nib}f $x :=> ^ 1\n# !> f 5")).prints("1\n");
     // The same definition works for several types.
@@ -499,6 +506,7 @@ fn mistakes_are_explained() {
         ("f $&x :=> 1", "only base can use '$&' and '$*' for now"),
         ("f $*x.. :=> 1", "only base can use '$&' and '$*' for now"),
         ("f :=> !cc> give", "only base can use '!cc>'"),
+        ("f :=> !cc> lock", "only base can use '!cc>'"),
         ("$a <+> $b z 101 :=> 1", "a level is a number from 0 to 100"),
         ("$a <+> $b like <-> :=> 1", "there is no operator like this"),
         (
@@ -524,8 +532,301 @@ fn mistakes_are_explained() {
     }
     fails(
         "# !> 1 & <bit>",
-        "line 1: base.eso line 19: '!&' does not know what to do with <int> and <bit>",
+        "line 1: base.eso line 23: '!&' does not know what to do with <int> and <bit>",
     );
+}
+
+const HOLES: &str = "$a $b $c $d $e $f $g $h $i $j $k $l $m $n";
+
+#[test]
+fn c_is_only_for_what_is_new() {
+    let exists = |name| format!("'{name}' already exists, and C is only for new patterns");
+    let c = ":=> !c> { $$ = 1; }";
+    for (text, name) in [
+        (format!("\n$a + $b {c}"), "+"),
+        (format!("\n!> $x.. {c}"), "!>"),
+        (format!("f :=> ^ 1\nf {c}"), "f"),
+        (format!("f {c}\nf {c}"), "f"),
+        (format!("$a + $b :=> ^ 1\n$x + $y {c}"), "+"),
+        (format!("\n<int> :=> [32] {{ $a + $b {c} }}"), "+"),
+        (format!("a $x b :=> ^ 1\na $y b {c}"), "a b"),
+        (format!("\n<int> {c}"), "<int>"),
+        // `..` does not make it another pattern.
+        (format!("\n$a + $b.. {c}"), "+"),
+        (format!("\n!> $x {c}"), "!>"),
+        (format!("f $x.. y $z :=> ^ 1\nf $x y $z.. {c}"), "f y"),
+        // `&` is for all types, so numbers have it too.
+        (format!("\n<int> :=> [32] {{ $a & $b {c} }}"), "&"),
+        (format!("<int> :=> [32] {{ f $a {c} }}\nf $a {c}"), "f"),
+        (format!("<int> :=> [32] {{ f $a {c}\nf $a {c} }}"), "f"),
+        // Without a hole, no type can decide who is meant.
+        (
+            format!("<int> :=> [32] {{ f :=> ^ 1 }}\n<bit> :=> [1] {{ f {c} }}"),
+            "f",
+        ),
+        // The last one of as many holes as there can be counts as well.
+        (format!("f {HOLES}.. :=> ^ 1\nf {HOLES} {c}"), "f"),
+    ] {
+        fails(&text, &format!("line 2: {}", exists(name)));
+    }
+    // What another type has does not matter.
+    let text = format!("<t> :=> [4] {{ f $a :=> ^ 1 }}\n<int> :=> [32] {{ f $a {c} }}\n");
+    run(text).prints("");
+    // A hole is known up to the last one.
+    run(format!("f {HOLES} :=> !c> {{ $$ = $n; }}\n")).prints("");
+}
+
+#[test]
+fn mistakes_with_c_are_explained() {
+    for (text, message) in [
+        ("f :=> !c> $$ = 1;", "C stands in a block, like '!c> { }'"),
+        ("f :=> !c>\n{ }", "C stands in a block, like '!c> { }'"),
+        ("f :=> !c> { if (1) { }", "this block does not end"),
+        ("f :=> !c> { /* } */", "this block does not end"),
+        ("f :=> !c> { /* }", "this comment does not end"),
+        ("f :=> !c> { /* }\n\n", "this comment does not end"),
+        ("f :=> !c> { /*/ }", "this comment does not end"),
+        ("f :=> !c> { \"}", "this text does not end"),
+        ("f :=> !c> { 'a\n' }", "this text does not end"),
+        ("f :=> !c> { \"\\", "this text does not end"),
+        ("f :=> !c> { // }", "this block does not end"),
+        ("f :=> !c> { // \\\n }", "this block does not end"),
+        ("f :=> !c> { } }", "'}' closes nothing"),
+        ("f $a :=> !c> { $$ = $b; }", "'$b' is not defined"),
+        ("f $a :=> !c> { $$ = $ a; }", "a hole needs a name"),
+        ("f $a :=> !c> { $", "a hole needs a name"),
+        (
+            "f $a $none :=> !c> { $none; }",
+            "in C, '$none' is not a hole",
+        ),
+        (
+            "f :=> !c> { $$ = (c_bit)1; $$ = (c_str){\"\", 0}; }",
+            "a definition can only give one type",
+        ),
+        (
+            "f $&a :=> !c> { }",
+            "only base can use '$&' and '$*' for now",
+        ),
+        ("!c< stdio.h", "a header is written like '!c< \"stdio.h\"'"),
+        ("!c< \"\"", "a header is written like '!c< \"stdio.h\"'"),
+        ("!c<", "a header is written like '!c< \"stdio.h\"'"),
+        ("!c< \"stdio.h\" 1", "'1' makes no sense here"),
+        ("# !c< \"stdio.h\"", "'!' makes no sense here"),
+        ("!> !c> { }", "'!' makes no sense here"),
+        (
+            "<t> :=> [4] { f $x :=> !c> { } }",
+            "C only knows <int>, <bit> and <str> for now",
+        ),
+        (
+            "f $x :=> !c> { }; <t> :=> [4] { }; f <t>",
+            "'f' does not know what to do with <t>",
+        ),
+        (
+            "f :=> !c> { }; # f\n\n",
+            "C can not run while compiling yet",
+        ),
+        (
+            "f :=> !c> { $$ = 1; }; g :=> { ^ f }; # !> g",
+            "C can not run while compiling yet",
+        ),
+    ] {
+        fails(&format!("\n{text}"), &format!("line 2: {message}"));
+    }
+    // The line is that of the `#`, wherever the C is used.
+    let text = "f :=> !c> { }\ng :=> {\n  1\n  f\n}\n# g\n";
+    fails(text, "line 6: C can not run while compiling yet");
+}
+
+#[test]
+fn a_locked_pattern_can_not_change() {
+    for (text, name) in [
+        ("=!= +\n$a + $b :=> ^ 1", "+"),
+        ("# =!= +\n$x + $y z 10 :=> ^ 1", "+"),
+        // Nor can another one with the same text take its place.
+        ("=!= +\n$a + $b.. :=> ^ 1", "+"),
+        ("=!= +\n+ $a :=> ^ 1", "+"),
+        ("=!= -\n-$a :=> ^ 1", "-"),
+        ("=!= { * - }\n$a - $b :=> ^ 1", "-"),
+        ("=!= { * - }\n<int> :=> [32] { $a * $b :=> ^ 1 }", "*"),
+        ("=!= {-\n ; *}; $a * $b :=> ^ 1", "*"),
+        ("a $x b $y :=> ^ 1; =!= a\na $x b $x :=> ^ 1", "a b"),
+        ("~c $x :=> ^ 1; =!= ~c\n~c $x :=> ^ 1", "~c"),
+        ("=!= <int>\n<int> :=> [32] { }", "<int>"),
+        ("f :=> !c> { }; =!= f\nf :=> ^ 1", "f"),
+        ("=!= ?>\n?> $c.. $b :=> ^ 1", "?>"),
+        // Not even for a type that is new.
+        ("=!= *\n<t> :=> [4] { $a * $b z 10 :=> ^ 7 }", "*"),
+        ("k :=> ^ 1; =!= k\n<t> :=> [4] { k :=> ^ 7 }", "k"),
+        // Base has locked the lock, so nobody can fake one or get in front of it.
+        ("\n=!= $x.. :=> ^ 1", "=!="),
+        ("\n=!= $x $y :=> ^ 1", "=!="),
+        ("\n=!= f :=> ^ 1", "=!="),
+        ("\n$a =!= $b :=> ^ 1", "=!="),
+        ("\n<t> :=> [4] { =!= f :=> ^ 1 }", "=!="),
+        ("\n=!=- :=> ^ 1", "=!="),
+        ("\nf $x =!=> $y :=> ^ 1", "=!="),
+    ] {
+        fails(text, &format!("line 2: '{name}' can not change"));
+    }
+    let text = "=!= +\n<int> :=> [32] {\n\n$a + $b :=> ^ 1 }";
+    fails(text, "line 4: '+' can not change");
+    // It can still be used, and longer patterns are others.
+    let text = "=!= +\n=!= +\n# !> 1 + 1\n$a + 7 :=> ^ 0\n# !> 1 + 7\n# !> 1 + 8\n";
+    run(text).prints("2\n0\n9\n");
+    run("=!= ~c\n~c :=> ^ 1").ends_with(1, "error: line 1: '~c' is not defined\n");
+    run("~c :=> ^ 1\n=!= ~c\n~d :=> ^ 2\n# !> ~d").prints("2\n");
+    // A name ends at the first hole, and only the whole name counts.
+    let text = "=!= <\n<int> :=> [32] { sq $x :=> ^ $x * $x }\n$a <> $b :=> ^ 1\n# !> sq 3\n";
+    run(text).prints("9\n");
+    let text = "a b $x c :=> ^ 1\na $x :=> ^ 1\n=!= a b\na $x :=> ^ 2\n# !> a 3\na b $y c :=> ^ 3";
+    run(text).ends_with(1, "2\nerror: line 6: 'a b c' can not change\n");
+}
+
+#[test]
+fn a_lock_needs_patterns() {
+    for (text, message) in [
+        ("=!= foo", "'foo' is not defined"),
+        ("=!= { + foo }", "'foo' is not defined"),
+        ("=!= { +", "this block does not end"),
+        ("=!=", "this statement is not finished"),
+        ("=!= + -", "'+-' is not defined"),
+        ("a b $x :=> ^ 1; =!= { a b }", "'a' is not defined"),
+        (
+            "f :=> =!= +; # f",
+            "a lock can not be inside of something else",
+        ),
+        (
+            "+ :=> ^ 1; # !> =!= +",
+            "a lock can not be inside of something else",
+        ),
+        ("a $x b :=> ^ 1; =!= a b", "'a b' is not defined"),
+        ("=!= { }", "'}' makes no sense here"),
+        ("=!= { +\n-\n", "this block does not end"),
+        (
+            "f :=> { =!= f }; # f",
+            "a lock can not be inside of something else",
+        ),
+    ] {
+        fails(&format!("\n{text}"), &format!("line 2: {message}"));
+    }
+    let text = "f :=> {\n  !> 1\n  =!= +\n  !> 2\n}\n# f\n";
+    fails(text, "line 3: a lock can not be inside of something else");
+    // A pattern has at most 15 parts, so its name has, too.
+    let name = |count| format!("=!={}", " a".repeat(count));
+    let message = format!("line 1: '{}' is not defined", ["a"; 15].join(" "));
+    fails(&name(15), &message);
+    fails(&name(16), "line 1: this pattern has too many parts");
+}
+
+#[test]
+fn a_locked_pattern_keeps_what_it_uses() {
+    let text = "g $x :=> ^ $x\nf $x :=> ^ g $x + 1\n=!= f\ng $x :=> ^ 100\n\
+                # !> f 5\n# !> g 5\nh $x :=> { ^ f $x + g $x }\n# !> h 1\n";
+    run(text).prints("6\n100\n102\n");
+    // What that uses counts too, and what is locked later does not.
+    let text = "a :=> ^ 1\nb :=> { ^ a }\n=!= b\na :=> ^ 2\nc :=> ^ a + b\n=!= c\n\
+                a :=> ^ 3\n# !> b\n# !> c\n# !> a + b\n";
+    run(text).prints("1\n3\n4\n");
+    // A lock that uses an older lock keeps both.
+    let text =
+        "a :=> ^ 1\nb :=> ^ a\n=!= b\na :=> ^ 2\nc :=> ^ b * 10 + a\n=!= c\na :=> ^ 3\n# !> c\n";
+    run(text).prints("12\n");
+    // Also a type that is made later adds nothing.
+    let text = "$a @ $b :=> ^ 1\nf $x :=> ^ $x @ $x\n=!= f\n<t> :=> [4] { $a @ $b :=> ^ 7 }\n\
+                # !> <t> @ <t>\n# !> f <t>\n# !> f 6\n";
+    run(text).prints("7\n1\n1\n");
+    let text = "f $x :=> ^ $x + 1\n=!= f\n<t> :=> [4] { $a + $b :=> ^ 7 }\n# f <t>";
+    fails(
+        text,
+        "line 1: '+' does not know what to do with <t> and <int>",
+    );
+    // All locks share the code of base.eso, or a few would fill the program.
+    let all = |line: fn(i32) -> String| (0..40).map(line).collect::<Vec<_>>().concat();
+    let text = all(|i| format!("f{i} $x :=> ^ $x * {i}\n=!= f{i}\n# !> f{i} 5\n"));
+    run(text).prints(all(|i| format!("{}\n", i * 5)));
+}
+
+#[test]
+fn a_lock_and_the_rest_do_not_mix() {
+    let f =
+        "k :=> ^ 1\nline :=> ^ k\nblock :=> { ^ k }\nf :=> ^ line + block * 10\n=!= f\nk :=> ^ 2\n";
+    // Finished code of one side is not used by the other one.
+    let live = "# !> line + block * 10\n";
+    run(format!("{f}{live}# !> f\n{live}# !> f\n")).prints("22\n11\n22\n11\n");
+    // A second lock comes too late.
+    run(format!("{f}=!= f\n# !> f\n")).prints("11\n");
+    // Symbols are still cut in the same way.
+    let text =
+        "$a @ $b :=> ^ $a + $b\nf $x :=> ^ $x@-1\n=!= f\n$a @- $b :=> ^ 100\n# !> f 5\n# !> 5@-1\n";
+    run(text).prints("4\n100\n");
+    // A type that was there before the lock adds nothing to it.
+    let text = "<t> :=> [4] { }\nf $x :=> ^ $x & $x\n=!= f\n<t> :=> [4] { ~$x :=> ^ 7 }\n\
+                # !> <t> & <t>\n# !> (f <t>).0\n# !> f 6\n";
+    run(text).prints("7\n0\n6\n");
+    // base.eso sees the meanings of types as before.
+    let text = "~$x :=> ^ 1\nf :=> ^ 1\n=!= f\n<t> :=> [4] { ~$x :=> ^ 7 }\n# !> <t> & <t>\n";
+    run(text).prints("7\n");
+}
+
+/// Whatever a program defines after the lock, `f` gives the same as before.
+#[test]
+fn nothing_gets_into_a_locked_definition() {
+    const SIGNS: [&str; 4] = ["@@", "@@%", "%%", "%"];
+    const NAMES: [&str; 3] = ["g", "h", "k"];
+    let mut random = Random(0x0e50_0010);
+    let mut changed = 0;
+    for _ in 0..12 {
+        let mut define = |part: usize| {
+            let (sign, other) = (
+                SIGNS[random.below(4)],
+                ["+", "-", "*", "&"][random.below(4)],
+            );
+            let (name, level) = (NAMES[random.below(3)], random.below(100));
+            let number = random.below(100);
+            match part {
+                0 => format!("$a {sign} $b z {level} :=> ^ ($a {other} $b) + {number}\n"),
+                1 => format!("{name} $x :=> ^ $x {other} {number}\n"),
+                2 => format!("{name} $x :=> {{ y <~ $x {other} {number}; ^ y }}\n"),
+                3 => format!("$a {other} $b z {level} :=> ^ ($a !& $b) !& {number}\n"),
+                4 => format!("$a {sign} {number} :=> ^ {number}\n{name} 3 :=> ^ {number}\n"),
+                5 => format!(
+                    "<t> :=> [32] {{\n$a {other} $b z {level} :=> ^ {number}\n~$x :=> ^ $x\n}}\n"
+                ),
+                6 => format!("<int> :=> [32] {{\n$a {sign} $b.. :=> ^ {number}\n}}\n"),
+                _ => format!("$a {sign}{sign} $b :=> ^ 1\n=!= {name}\n"),
+            }
+        };
+        let mut text = String::new();
+        for sign in SIGNS {
+            writeln!(text, "$a {sign} $b z 50 :=> ^ $a - $b").unwrap();
+        }
+        for name in NAMES {
+            writeln!(text, "{name} $x :=> ^ $x").unwrap();
+        }
+        for part in [0, 1, 2, 3, 0, 1, 3] {
+            text.push_str(&define(part));
+        }
+        text.push_str(
+            "f $x $y :=> {\n  z <~ g $x @@ h $y %% 4 + $x\n  ^ k z @@% $y % 3 - $x * 2 @@ $y\n}\n\
+             e $x $y :=> ^ g $x @@ h $y %% 4 + k $x @@% $y % 3 - $x * 2 @@ $y\n",
+        );
+        let show = "# !> f 3 5\n# !> e 3 5\n";
+        let before = run(format!("{text}{show}"));
+        let output = String::from_utf8(before.output).unwrap();
+        assert_eq!(before.end, Ok(0), "{text}{output}");
+        let before = output;
+        // The last part locks, so nothing may follow that changes what it locks.
+        let mut later = String::new();
+        for part in [0, 3, 1, 5, 4, 2, 6, 0, 3, 7] {
+            later.push_str(&define(part));
+        }
+        let free = run(format!("{text}{later}{show}")).output;
+        changed += usize::from(free != before.as_bytes());
+        run(format!("{text}=!= {{ f e }}\n{later}{show}")).prints(&before);
+        // Also if it was used before.
+        run(format!("{text}{show}=!= {{ f e }}\n{later}{show}")).prints(before.repeat(2));
+    }
+    assert!(changed > 9, "{changed}");
 }
 
 #[test]
@@ -574,6 +875,10 @@ fn only_what_does_not_fit_is_refused() {
         let types = (0..count).map(|n| format!("<t{n}> :=> [1] {{ }}\n"));
         types.collect::<String>()
     };
+    // After a lock, a type needs no more entries than before.
+    let meanings = "$a @ $b :=> ^ 2\n".repeat(900);
+    let text = format!("$a @ $b :=> ^ 1\nf :=> ^ 1\n=!= f\n<t> :=> [4] {{\n{meanings}}}\n");
+    run(text).prints("");
     // Three of 62 are `<int>`, `<bit>` and `<str>`.
     run(types(59)).prints("");
     fails(&types(60), "line 60: too many types");
@@ -582,12 +887,13 @@ fn only_what_does_not_fit_is_refused() {
 /// Whatever the program is, base has to end with a message of its own.
 #[test]
 fn nonsense_does_no_harm() {
-    const PIECES: [&str; 32] = [
-        "#", "!>", "<~", "+", "-", "~", "><", "!&", "^", "(", ")", "{", "}", "[4]", "$x", "$&y",
-        "$z..", ".", "..", ":", "@>", ":=>", "z 45", "like +", "1", "7", "x", "f", "<int>",
+    const PIECES: [&str; 33] = [
+        "=!=", "#", "!>", "<~", "+", "-", "~", "><", "!&", "^", "(", ")", "{", "}", "[4]", "$x",
+        "$&y", "$z..", ".", "..", ":", "@>", ":=>", "z 45", "like +", "1", "7", "x", "f", "<int>",
         "<bit>", ";", "\n",
     ];
-    const LINES: [&str; 6] = [
+    const LINES: [&str; 7] = [
+        "=!= { + f }",
         "f $x :=> ^ $x + 1",
         "x <~ 3",
         "!> f x",
@@ -624,4 +930,27 @@ fn nonsense_does_no_harm() {
             end => panic!("{program}\n{output}\n{end:?}"),
         }
     }
+}
+
+/// Whatever stands in a block, base has to find its end or a mistake.
+#[test]
+fn nonsense_in_c_does_no_harm() {
+    const PIECES: [&str; 20] = [
+        "{", "}", "}", "\"", "'", "/", "*", "/*", "*/", "//", "\\", "\n", "$", "$$", "$a", "$none",
+        "=", "(c_str)", "x", " ",
+    ];
+    let mut random = Random(0x0e50_00c0);
+    let mut good = 0;
+    for _ in 0..400 {
+        let pieces = (0..random.below(12)).map(|_| PIECES[random.below(PIECES.len())]);
+        let text = format!("f $a :=> !c> {{ {} }}\n", pieces.collect::<String>());
+        let outcome = run(&text);
+        let output = String::from_utf8(outcome.output).unwrap();
+        match outcome.end {
+            Ok(0) => good += usize::from(output.is_empty()),
+            Ok(1) => assert!(output.starts_with("error: line "), "{text}\n{output}"),
+            end => panic!("{text}\n{output}\n{end:?}"),
+        }
+    }
+    assert!(good > 20, "{good}");
 }

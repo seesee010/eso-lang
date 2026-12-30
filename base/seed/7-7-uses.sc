@@ -27,14 +27,23 @@ proc name_hole {
   hole_name new_name hole
 }
 
--- What the code of `meaning` can see right now.
+-- What the code of `meaning` can see right now. For that of base.eso the view makes no
+-- difference: from the program it only sees definitions for new types, and those are
+-- used by its lines, which are translated anew each time, and not by its blocks. So
+-- one `+` is enough for all locks.
 cells world_now 32
 proc find_world {
   cells at 32
   cells is
   get_meaning at 32 meaning DEFINED_AT
   is_less is at main_start 32
-  if is { copy world_now base_world 32 } else { copy world_now world 32 }
+  if is { copy world_now base_world 32 } else {
+    copy world_now world 32
+    copy world_now.16 view 11
+  }
+  -- C sees nothing of eso.
+  get_meaning at 32 meaning IS_BLOCK
+  if at.OF_C { assign world_now 0 32 }
 }
 
 -- `$a & $b` alone is used hundreds of times to add two numbers. So the trees of
@@ -234,6 +243,20 @@ proc find_instance {
 
 macro restore a frame n { assign a 0 32; copy a frame n }
 
+-- Takes the next free instance for `meaning`. Its parameters have to follow.
+proc add_instance {
+  cells older 32
+  cells at 32
+  take_entry instance next_instance INSTANCE_BITS too_many_instances
+  get_meaning older 32 meaning INSTANCES
+  put_instance NEXT older 32
+  put_meaning meaning INSTANCES instance 32
+  put_instance MADE_IN world_now 32
+  field_at at instances 9 INSTANCE_BITS instance SIGNATURE
+  store_all at signature 128 7
+  put_instance PARAMETERS next_user 32
+}
+
 proc make_instance {
   cells frame 256
   const old_first = frame
@@ -249,9 +272,6 @@ proc make_instance {
   const old_uses = frame.226
   const old_current = frame.241
   cells is
-  cells older 32
-  cells at 32
-  cells number 32
   enter frame 256
   copy old_first first_binding 16
   copy old_next next_binding 16
@@ -263,18 +283,11 @@ proc make_instance {
   copy old_way give_way 2
   get_meaning body 32 meaning BODY
 
-  take_entry instance next_instance INSTANCE_BITS too_many_instances
+  call add_instance
   copy instance_now instance 32
   copy old_current current_instance INSTANCE_BITS
   copy current_instance instance 32
-  get_meaning older 32 meaning INSTANCES
-  put_instance NEXT older 32
-  put_meaning meaning INSTANCES instance 32
-  put_instance MADE_IN world_now 32
-  field_at at instances 9 INSTANCE_BITS instance SIGNATURE
-  store_all at signature 128 7
 
-  put_instance PARAMETERS next_user 32
   copy argument first_argument 32
   loop {
     is_same is argument next_argument 32
@@ -347,7 +360,10 @@ proc call_block {
   call sign
   call find_instance
   is_zero is instance 32
-  if is { call make_instance }
+  if is {
+    get_meaning number 32 meaning IS_BLOCK
+    if number.OF_C { call make_c_instance } else { call make_instance }
+  }
   clear is_itself
   get_instance number 32 IS_READY
   if number { } else { call check_itself; set is_itself }
