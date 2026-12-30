@@ -227,6 +227,13 @@ $a / $b z 90 :=> !c> {
   is up to the C compiler. For a mistake in a block it names the line in the eso file,
   which it calls `program.eso`, since base does not know the name. In its messages
   `$$` is `eso_r`, and the holes are `eso_h0`, `eso_h1` and so on.
+- **C is only for what is new.** A pattern can have C once, when it is made. If it
+  has any meaning already, in the program or in `base.eso`, C is refused, and `..`
+  does not make it another pattern. In a type, the meanings for all types count too,
+  and without a hole those for each type. Numbers and texts are no patterns, so this
+  is not about them.
+  The other way is fine: eso can replace C, and it can use other definitions that
+  are C.
 - **`!c>` behind `:=>` is always C.** Everywhere else it is three words.
 - **`!c>` and `!cc>` are not the same.** `!c>` puts C into the program, and everyone
   may do that. `!cc>` speaks to the compiler, and only `base.eso` can use it.
@@ -280,6 +287,7 @@ What is missing for now:
 | `error: line 3: base.eso line 17: ...` | line 3 used something from `base.eso`, and that went wrong |
 | `error: line 3: '+' can not change` | a pattern with this text is locked |
 | `error: line 3: a lock can not be inside of something else` | `=!=` is a line of its own, outside of blocks and definitions |
+| `error: line 3: '+' already exists, and C is only for new patterns` | `!c>` for a pattern that means something already |
 | `error: line 3: C stands in a block, like '!c> { }'` | something else follows `!c>` |
 | `error: line 3: C only knows <int>, <bit> and <str> for now` | a definition in C with a hole, inside of another type |
 | `error: line 3: this comment does not end` | a `/*` in C without a `*/` |

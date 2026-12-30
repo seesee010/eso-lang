@@ -14,6 +14,7 @@ text t_none "none";         cells w_none 32;      know w_none t_none
 text t_c_bit "c_bit";       cells w_c_bit 32;     know w_c_bit t_c_bit
 text t_c_str "c_str";       cells w_c_str 32;     know w_c_str t_c_str
 text t_c_type "C only knows <int>, <bit> and <str> for now"
+text t_exists " already exists, and C is only for new patterns"
 
 macro say_number n { copy print_me n 32; call print_number }
 text out_c_result "eso_r"
@@ -21,6 +22,7 @@ text out_c_none "return 1"
 text out_c_hole "eso_h"
 
 cells is_c_type
+cells one_and_more 3 = 1        -- NOTHING and FIXED are not above it
 cells c_is_written              -- the block goes to the output, or is only read
 cells c_begin 32                -- its `{`
 cells c_names 256               -- the holes that it can use
@@ -52,6 +54,64 @@ proc look_for_c {
   look_for_c_at position '>'
   if is_c { repeat i 3 { call advance } }
 }
+-- C is only for what is new. A pattern with `..` in a hole is the same as one
+-- without, because it can take the place of the other.
+proc refuse_known {
+  cells wanted_shape 256
+  copy parts_now new_parts 256
+  call take_shape
+  copy wanted_shape parts_now 256
+  call take_fixed
+  assign first_word 0 32
+  copy first_word fixed WORD_BITS
+  first_with_word
+  loop {
+    cells is
+    cells at 32
+    cells known 32
+    is_zero is other_pattern 32
+    leave is
+    field_at at patterns 9 PATTERN_BITS other_pattern 8
+    load_all parts_now at 256 8
+    call take_shape
+    is_same is parts_now wanted_shape 256
+    get_pattern known 32 other_pattern MEANINGS
+    if is { } else { assign known 0 32 }
+    loop {
+      cells from 32
+      cells other
+      is_zero is known 32
+      leave is
+      -- A meaning for all types is one for each of them, and without a hole no type
+      -- can tell two meanings apart.
+      get_meaning from 32 known OWNER
+      is_same is from owner 32
+      is_zero other from 32
+      or is is other
+      is_zero other owner 32
+      or is is other
+      is_zero other hole_count 32
+      or is is other
+      if is {
+        problem_at token_at
+        call say_fixed
+        say t_exists
+        call end_problem
+      }
+      get_meaning known 32 known NEXT
+    }
+    call next_with_word
+  }
+}
+-- Makes all holes of `parts_now` equal.
+proc take_shape {
+  repeat i 15 {
+    cells is
+    is_less is one_and_more parts_now.(16 * i + 13) 3
+    if is { assign parts_now.(16 * i + 13) VALUE 3 }
+  }
+}
+
 proc pass {
   if c_is_written { output character }
   call advance

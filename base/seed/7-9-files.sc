@@ -31,6 +31,7 @@ proc define_code {
   call read_left_side
   call find_pattern
   call look_for_c
+  if is_c { call refuse_known }
   call next_token
   copy flag token_at 32
   is_zero is owner 32

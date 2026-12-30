@@ -536,6 +536,46 @@ fn mistakes_are_explained() {
     );
 }
 
+const HOLES: &str = "$a $b $c $d $e $f $g $h $i $j $k $l $m $n";
+
+#[test]
+fn c_is_only_for_what_is_new() {
+    let exists = |name| format!("'{name}' already exists, and C is only for new patterns");
+    let c = ":=> !c> { $$ = 1; }";
+    for (text, name) in [
+        (format!("\n$a + $b {c}"), "+"),
+        (format!("\n!> $x.. {c}"), "!>"),
+        (format!("f :=> ^ 1\nf {c}"), "f"),
+        (format!("f {c}\nf {c}"), "f"),
+        (format!("$a + $b :=> ^ 1\n$x + $y {c}"), "+"),
+        (format!("\n<int> :=> [32] {{ $a + $b {c} }}"), "+"),
+        (format!("a $x b :=> ^ 1\na $y b {c}"), "a b"),
+        (format!("\n<int> {c}"), "<int>"),
+        // `..` does not make it another pattern.
+        (format!("\n$a + $b.. {c}"), "+"),
+        (format!("\n!> $x {c}"), "!>"),
+        (format!("f $x.. y $z :=> ^ 1\nf $x y $z.. {c}"), "f y"),
+        // `&` is for all types, so numbers have it too.
+        (format!("\n<int> :=> [32] {{ $a & $b {c} }}"), "&"),
+        (format!("<int> :=> [32] {{ f $a {c} }}\nf $a {c}"), "f"),
+        (format!("<int> :=> [32] {{ f $a {c}\nf $a {c} }}"), "f"),
+        // Without a hole, no type can decide who is meant.
+        (
+            format!("<int> :=> [32] {{ f :=> ^ 1 }}\n<bit> :=> [1] {{ f {c} }}"),
+            "f",
+        ),
+        // The last one of as many holes as there can be counts as well.
+        (format!("f {HOLES}.. :=> ^ 1\nf {HOLES} {c}"), "f"),
+    ] {
+        fails(&text, &format!("line 2: {}", exists(name)));
+    }
+    // What another type has does not matter.
+    let text = format!("<t> :=> [4] {{ f $a :=> ^ 1 }}\n<int> :=> [32] {{ f $a {c} }}\n");
+    run(text).prints("");
+    // A hole is known up to the last one.
+    run(format!("f {HOLES} :=> !c> {{ $$ = $n; }}\n")).prints("");
+}
+
 #[test]
 fn mistakes_with_c_are_explained() {
     for (text, message) in [
